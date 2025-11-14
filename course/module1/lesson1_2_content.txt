@@ -1,0 +1,233 @@
+# Lesson 1.2: Математический анализ и производные
+
+## Производные для Greeks опционов
+
+Производные функции играют ключевую роль в оценке чувствительности опционов к различным параметрам рынка. Основные Greeks:
+
+- **Дельта (Δ)**: чувствительность цены опциона к изменению цены базового актива
+- **Гамма (Γ)**: скорость изменения дельты
+- **Вега (ν)**: чувствительность к волатильности
+- **Тета (Θ)**: чувствительность к времени до экспирации
+- **Ро (ρ)**: чувствительность к изменению безрисковой ставки
+
+### Математическая основа
+
+Для европейского опциона колл в модели Блэка-Шоулза:
+14788C(S,t) = SN(d_1) - Ke^{-r(T-t)}N(d_2)14788
+
+Где:
+- $ - цена базового актива
+- $ - цена исполнения
+- $ - безрисковая ставка
+- -t$ - время до экспирации
+- (·)$ - функция стандартного нормального распределения
+-  = rac{\ln(S/K) + (r + \sigma^2/2)(T-t)}{\sigma\sqrt{T-t}}$
+-  = d_1 - \sigma\sqrt{T-t}$
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Greeks позволяют управлять рисками портфеля
+- Дельта-хеджирование используется для создания нейтральных позиций
+- Гамма показывает эффективность хеджирования
+- Вега критична при изменении рыночной волатильности
+
+## Практический пример 1: Расчет дельты и гаммы
+
+Рассчитаем дельту и гамму для опциона колл с использованием модели Блэка-Шоулза.
+
+Шаги:
+1. Реализуем функцию расчета дельты
+2. Реализуем функцию расчета гаммы
+3. Проанализируем поведение Greeks при изменении параметров
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+def black_scholes_greeks(S, K, T, r, sigma, option_type='call'):
+    """
+    Рассчитывает основные Greeks для опциона по модели Блэка-Шоулза
+    
+    Параметры:
+    S : float - текущая цена базового актива
+    K : float - цена исполнения
+    T : float - время до экспирации (в годах)
+    r : float - безрисковая ставка
+    sigma : float - волатильность
+    option_type : str - тип опциона ('call' или 'put')
+    """
+    
+    # Проверка на нулевое время
+    if T <= 0:
+        if option_type == 'call':
+            delta = 1.0 if S > K else 0.0
+        else:
+            delta = -1.0 if S < K else 0.0
+        return {'delta': delta, 'gamma': 0.0, 'vega': 0.0, 'theta': 0.0, 'rho': 0.0}
+    
+    # Расчет d1 и d2
+    d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
+    d2 = d1 - sigma * np.sqrt(T)
+    
+    # Расчет Greeks для опциона колл
+    if option_type == 'call':
+        delta = norm.cdf(d1)
+        gamma = norm.pdf(d1) / (S * sigma * np.sqrt(T))
+        vega = S * norm.pdf(d1) * np.sqrt(T)
+        theta = - (S * norm.pdf(d1) * sigma) / (2 * np.sqrt(T)) - r * K * np.exp(-r * T) * norm.cdf(d2)
+        rho = K * T * np.exp(-r * T) * norm.cdf(d2)
+    else:  # put option
+        delta = norm.cdf(d1) - 1
+        gamma = norm.pdf(d1) / (S * sigma * np.sqrt(T))
+        vega = S * norm.pdf(d1) * np.sqrt(T)
+        theta = - (S * norm.pdf(d1) * sigma) / (2 * np.sqrt(T)) + r * K * np.exp(-r * T) * norm.cdf(-d2)
+        rho = -K * T * np.exp(-r * T) * norm.cdf(-d2)
+    
+    return {
+        'delta': delta,
+        'gamma': gamma,
+        'vega': vega / 100,  # обычно выражается в пунктах волатильности
+        'theta': theta / 365,  # обычно выражается в дневном изменении
+        'rho': rho / 100  # обычно выражается в пунктах ставки
+    }
+
+# Пример расчета
+S = 100  # цена актива
+K = 100  # цена исполнения
+T = 30/365  # 30 дней до экспирации
+r = 0.05  # 5% безрисковая ставка
+sigma = 0.2  # 20% волатильность
+
+greeks = black_scholes_greeks(S, K, T, r, sigma, 'call')
+print("Greeks для опциона колл:")
+for greek, value in greeks.items():
+    print(f"{greek.capitalize()}: {value:.6f}")
+```
+
+## Практический пример 2: Расчет дельты через конечные разности
+
+Альтернативный способ расчета дельты - численный метод через конечные разности.
+
+```python
+def delta_finite_difference(S, K, T, r, sigma, option_type='call', ds=0.01):
+    """
+    Рассчитывает дельту через конечные разности
+    
+    Параметры:
+    ds : float - шаг изменения цены актива (в долях от S)
+    """
+    S_up = S * (1 + ds)
+    S_down = S * (1 - ds)
+    
+    # Импортируем функцию цены опциона из предыдущего примера
+    def black_scholes_price(S, K, T, r, sigma, option_type):
+        if T <= 0:
+            if option_type == 'call':
+                return max(S - K, 0)
+            else:
+                return max(K - S, 0)
+        
+        d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
+        d2 = d1 - sigma * np.sqrt(T)
+        
+        if option_type == 'call':
+            price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
+        else:
+            price = K * np.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
+        
+        return price
+    
+    # Рассчитываем цены опционов
+    price_up = black_scholes_price(S_up, K, T, r, sigma, option_type)
+    price_down = black_scholes_price(S_down, K, T, r, sigma, option_type)
+    
+    # Расчет дельты через конечные разности
+    delta = (price_up - price_down) / (S_up - S_down)
+    return delta
+
+# Сравнение аналитической и численной дельты
+S = 100
+K = 100
+T = 30/365
+r = 0.05
+sigma = 0.2
+
+analytical_greeks = black_scholes_greeks(S, K, T, r, sigma, 'call')
+analytical_delta = analytical_greeks['delta']
+numerical_delta = delta_finite_difference(S, K, T, r, sigma, 'call')
+
+print(f"Аналитическая дельта: {analytical_delta:.6f}")
+print(f"Численная дельта: {numerical_delta:.6f}")
+print(f"Разница: {abs(analytical_delta - numerical_delta):.8f}")
+```
+
+## Практический пример 3: Greeks поверхность
+
+Визуализация изменения Greeks в зависимости от цены актива и времени до экспирации.
+
+```python
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
+
+def plot_greeks_surface(S_range, T_range, K, r, sigma, option_type='call', greek='delta'):
+    """
+    Строит 3D поверхность для выбранного Greek
+    """
+    S_grid, T_grid = np.meshgrid(S_range, T_range)
+    greeks_surface = np.zeros_like(S_grid)
+    
+    for i in range(S_grid.shape[0]):
+        for j in range(S_grid.shape[1]):
+            S_val = S_grid[i, j]
+            T_val = T_grid[i, j]
+            
+            if T_val <= 0:
+                if greek == 'delta':
+                    greeks_surface[i, j] = 1.0 if S_val > K else 0.0
+                else:
+                    greeks_surface[i, j] = 0.0
+            else:
+                greeks = black_scholes_greeks(S_val, K, T_val, r, sigma, option_type)
+                greeks_surface[i, j] = greeks[greek]
+    
+    # Построение 3D графика
+    fig = plt.figure(figsize=(12, 8))
+    ax = fig.add_subplot(111, projection='3d')
+    surface = ax.plot_surface(S_grid, T_grid, greeks_surface, cmap='viridis')
+    
+    ax.set_xlabel('Цена актива (S)')
+    ax.set_ylabel('Время до экспирации (T)')
+    ax.set_zlabel(f'{greek.capitalize()}')
+    ax.set_title(f'{greek.capitalize()} поверхность для {option_type} опциона')
+    
+    plt.colorbar(surface)
+    plt.show()
+    
+    return fig
+
+# Построение поверхности дельты
+S_range = np.linspace(80, 120, 50)
+T_range = np.linspace(0.01, 1, 50)  # от 1 дня до 1 года
+
+# Раскомментируйте для построения графика (требуется matplotlib)
+# plot_greeks_surface(S_range, T_range, 100, 0.05, 0.2, 'call', 'delta')
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Рассчитайте все Greeks для пут опциона с параметрами: S=95, K=100, T=15/365, r=0.05, σ=0.25. Сравните с колл опционом.
+
+2. **Продвинутое упражнение**: Реализуйте расчет всех Greeks через конечные разности и сравните с аналитическими значениями. Исследуйте, как шаг ds влияет на точность.
+
+3. **Аналитическое упражнение**: Объясните, почему гамма максимальна для опционов "at the money" и уменьшается по мере приближения к "in the money" или "out of the money".
+
+## Интегралы в теории вероятностей
+
+Интегралы используются для расчета вероятностей и ожидаемых значений в финансовой математике:
+
+- **Ожидаемая доходность**:  = \int_{-\infty}^{\infty} x f(x) dx$
+- **Дисперсия**: (R) = \int_{-\infty}^{\infty} (x - E[R])^2 f(x) dx$
+- **Value at Risk**: lpha = \inf\{x: F(x) \geq lpha\}$
+
+Где (x)$ - плотность распределения доходности, (x)$ - функция распределения.

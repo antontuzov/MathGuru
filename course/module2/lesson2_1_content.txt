@@ -1,0 +1,266 @@
+# Lesson 2.1: Статистические тесты
+
+## ADF test на стационарность
+
+Тест Дики-Фуллера (ADF) используется для проверки наличия единичного корня во временном ряду, что указывает на нестационарность.
+
+### Математическая основа
+
+ADF-тест основывается на регрессионной модели:
+14788\Delta y_t = lpha + eta t + \gamma y_{t-1} + \delta_1 \Delta y_{t-1} + \dots + \delta_{p-1} \Delta y_{t-p+1} + arepsilon_t14788
+
+Гипотезы:
+- H₀: γ = 0 (ряд имеет единичный корень, нестационарен)
+- H₁: γ < 0 (ряд стационарен)
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Стационарность необходима для построения стат-арбитражных стратегий
+- Нестационарные ряды могут привести к ложным корреляциям
+- ADF-тест помогает определить, нужно ли дифференцировать ряд
+
+## Тест Йохансена на коинтеграцию
+
+Тест Йохансена проверяет наличие коинтеграционных векторов между несколькими нестационарными временными рядами.
+
+### Математическая основа
+
+Для системы из n переменных:
+14788Y_t = \Pi_1 Y_{t-1} + \dots + \Pi_k Y_{t-k} + \mu_t + \Phi D_t + arepsilon_t14788
+
+Где Π = Π₁ + ... + Πₖ - I и имеет ранг r.
+
+Если r = 0, то нет коинтеграции.
+Если 0 < r < n, то существует r коинтеграционных векторов.
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Коинтеграция указывает на долгосрочные равновесные отношения между активами
+- Основа парного трейдинга и стат-арбитражных стратегий
+- Позволяет строить стационарные спреды из нестационарных цен
+
+## GARCH модели для волатильности
+
+Модели GARCH (Generalized Autoregressive Conditional Heteroskedasticity) моделируют изменяющуюся во времени волатильность.
+
+### Математическая основа
+
+GARCH(1,1) модель:
+14788\sigma_t^2 = \omega + lpha arepsilon_{t-1}^2 + eta \sigma_{t-1}^214788
+
+Где:
+- σₜ² - условная дисперсия
+- εₜ - остатки
+- ω, α, β - параметры модели
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Волатильность кластеризуется (периоды высокой волатильности сменяются периодами низкой)
+- GARCH модели позволяют прогнозировать риск
+- Используются для VaR расчетов и управления рисками
+
+## Практический пример 1: ADF тест на стационарность
+
+```python
+import numpy as np
+import pandas as pd
+from statsmodels.tsa.stattools import adfuller
+import matplotlib.pyplot as plt
+
+# Генерируем нестационарный временной ряд (рандомное блуждание)
+np.random.seed(42)
+n = 1000
+random_walk = np.cumsum(np.random.randn(n))
+
+# Генерируем стационарный временной ряд (белый шум)
+stationary_series = np.random.randn(n)
+
+# Выполняем ADF тест
+def perform_adf_test(series, title):
+    result = adfuller(series)
+    print(f'Результаты ADF теста для {title}:')
+    print(f'ADF статистика: {result[0]:.6f}')
+    print(f'p-value: {result[1]:.6f}')
+    print(f'Критические значения:')
+    for key, value in result[4].items():
+        print(f'	{key}: {value:.3f}')
+    
+    # Интерпретация
+    if result[1] <= 0.05:
+        print('Ряд стационарен (отвергаем H0)')
+    else:
+        print('Ряд нестационарен (не отвергаем H0)')
+    print('-' * 50)
+
+# Тест для рандомного блуждания
+perform_adf_test(random_walk, 'рандомного блуждания')
+
+# Тест для стационарного ряда
+perform_adf_test(stationary_series, 'стационарного ряда')
+
+# Визуализация
+plt.figure(figsize=(12, 6))
+plt.subplot(1, 2, 1)
+plt.plot(random_walk)
+plt.title('Рандомное блуждание')
+plt.subplot(1, 2, 2)
+plt.plot(stationary_series)
+plt.title('Стационарный ряд')
+plt.tight_layout()
+plt.show()
+```
+
+## Практический пример 2: Тест Йохансена на коинтеграцию
+
+```python
+import numpy as np
+import pandas as pd
+from statsmodels.tsa.vector_ar.vecm import coint_johansen
+
+# Генерируем коинтегрированные ряды
+np.random.seed(42)
+n = 1000
+
+# Два связанных ряда (например, цены двух компаний из одного сектора)
+common_factor = np.cumsum(np.random.randn(n))  # Общий фактор
+series1 = common_factor + np.random.randn(n) * 0.5  # Компания A
+series2 = common_factor * 1.2 + np.random.randn(n) * 0.5  # Компания B (связана с A)
+
+# Создаем DataFrame
+data = pd.DataFrame({'Company_A': series1, 'Company_B': series2})
+
+# Выполняем тест Йохансена
+def johansen_coint_test(data, det_order=0, k_ar_diff=1):
+    """
+    Выполняет тест Йохансена на коинтеграцию
+    
+    Параметры:
+    det_order: int - порядок детерминированного тренда
+    k_ar_diff: int - количество лагов в VAR представлении
+    """
+    result = coint_johansen(data, det_order, k_ar_diff)
+    
+    print('Тест Йохансена на коинтеграцию:')
+    print(f'Собственные значения: {result.eig}')
+    print(f'Максимальные собственные значения статистики: {result.lr1}')
+    print(f'След статистики: {result.lr2}')
+    
+    # Критические значения для r = 0 (нет коинтеграции)
+    print('
+Критические значения для гипотезы r = 0 (нет коинтеграции):')
+    print('Максимальная собственная статистика:')
+    for i, val in enumerate(result.cvm):
+        print(f'  {result.cvm[i]}: {val}')
+    print('Следовая статистика:')
+    for i, val in enumerate(result.cvt):
+        print(f'  {result.cvt[i]}: {val}')
+    
+    # Определяем количество коинтеграционных векторов
+    # Сравниваем максимальные собственные значения с критическими значениями
+    print('
+Количество коинтеграционных векторов:')
+    for i in range(len(result.lr1)):
+        if result.lr1[i] > result.cvm[i][1]:  # Сравниваем с 5% критическим значением
+            print(f'  r <= {i}: отвергается (есть коинтеграция)')
+        else:
+            print(f'  r <= {i}: не отвергается')
+            break
+
+# Выполняем тест
+johansen_coint_test(data)
+
+# Визуализация
+plt.figure(figsize=(12, 6))
+plt.plot(data['Company_A'], label='Company A')
+plt.plot(data['Company_B'], label='Company B')
+plt.legend()
+plt.title('Коинтегрированные временные ряды')
+plt.show()
+
+# Строим спред
+spread = data['Company_A'] - data['Company_B']
+plt.figure(figsize=(12, 6))
+plt.plot(spread)
+plt.title('Спрead между двумя активами')
+plt.show()
+```
+
+## Практический пример 3: GARCH модель для волатильности
+
+```python
+import numpy as np
+import pandas as pd
+from arch import arch_model
+import matplotlib.pyplot as plt
+
+# Генерируем данные с изменяющейся волатильностью
+np.random.seed(42)
+n = 1000
+
+# Создаем периоды с разной волатильностью
+volatility_regimes = np.concatenate([
+    np.ones(300) * 0.1,    # Низкая волатильность
+    np.ones(400) * 0.3,    # Высокая волатильность
+    np.ones(300) * 0.15    # Средняя волатильность
+])
+
+# Генерируем временной ряд
+returns = np.random.randn(n) * volatility_regimes
+
+# Создаем DataFrame
+data = pd.DataFrame({'returns': returns})
+
+# Подгоняем GARCH(1,1) модель
+def fit_garch_model(returns):
+    """
+    Подгоняет GARCH(1,1) модель к доходностям
+    """
+    model = arch_model(returns, vol='Garch', p=1, q=1)
+    fitted_model = model.fit(disp='off')
+    return fitted_model
+
+# Подгоняем модель
+garch_model = fit_garch_model(data['returns'])
+
+# Выводим результаты
+print('Результаты GARCH(1,1) модели:')
+print(garch_model.summary())
+
+# Прогнозируем волатильность
+forecast = garch_model.forecast(horizon=10)
+forecast_variance = forecast.variance.iloc[-1]
+
+print('
+Прогноз условной дисперсии на 10 периодов вперед:')
+for i, var in enumerate(forecast_variance):
+    print(f'  Период {i+1}: {var:.6f}')
+
+# Визуализация
+fig, axes = plt.subplots(2, 1, figsize=(12, 8))
+
+# Доходности
+axes[0].plot(data['returns'])
+axes[0].set_title('Доходности')
+axes[0].set_ylabel('Доходность')
+
+# Условная волатильность
+cond_vol = garch_model.conditional_volatility
+axes[1].plot(cond_vol)
+axes[1].set_title('Условная волатильность (GARCH)')
+axes[1].set_ylabel('Волатильность')
+axes[1].set_xlabel('Время')
+
+plt.tight_layout()
+plt.show()
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Протестируйте стационарность реальных финансовых данных (например, цены на золото, нефть или акции S&P 500) с помощью ADF теста. Прологарифмируйте данные и повторите тест.
+
+2. **Продвинутое упражнение**: Найдите две акции из одного сектора и проверьте их на коинтеграцию с помощью теста Йохансена. Если они коинтегрированы, постройте стат-арбитражную стратегию.
+
+3. **Аналитическое упражнение**: Сравните модель GARCH(1,1) с простой экспоненциально взвешенной скользящей средней (EWMA) для оценки волатильности. В каких случаях каждая модель работает лучше?

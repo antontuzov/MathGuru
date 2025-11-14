@@ -1,0 +1,618 @@
+# Lesson 4.1: Метрики риска
+
+## Value at Risk (VaR) расчеты
+
+Value at Risk (VaR) - статистическая мера потенциальных убытков.
+
+### Математическая основа
+
+VaR на уровне доверия α:
+14788P(L > VaR_α) = 1 - α14788
+
+Где L - убыток портфеля.
+
+Методы расчета:
+1. **Исторический VaR**: эмпирическое распределение
+2. **Параметрический VaR**: нормальное распределение
+3. **Monte Carlo VaR**: симуляции
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Ограничение риска
+- Регулирование
+- Управление капиталом
+
+## Expected Shortfall (CVaR)
+
+Expected Shortfall (ES) - средний убыток при превышении VaR.
+
+### Математическая основа
+
+14788ES_α = E[L|L > VaR_α]14788
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Более консервативная мера риска
+- Учет тяжелых хвостов распределения
+- Соответствие современным стандартам
+
+## Stress testing и сценарный анализ
+
+Stress testing - оценка устойчивости при экстремальных условиях.
+
+## Практический пример 1: Расчет VaR различными методами
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.stats import norm, t
+from scipy.interpolate import interp1d
+
+# Генерируем данные по доходностям портфеля
+np.random.seed(42)
+n_days = 252 * 5  # 5 лет ежедневных данных
+
+# Доходности портфеля (с тяжелыми хвостами - t-распределение)
+portfolio_returns = t.rvs(df=3, loc=0.0005, scale=0.015, size=n_days)
+
+# Исторический VaR
+def historical_var(returns, confidence_level=0.95):
+    """
+    Рассчитывает исторический VaR
+    
+    Параметры:
+    returns : array - исторические доходности
+    confidence_level : float - уровень доверия
+    """
+    # VaR - это квантиль распределения убытков (отрицательных доходностей)
+    var = -np.percentile(returns, (1 - confidence_level) * 100)
+    return var
+
+# Параметрический VaR (нормальное распределение)
+def parametric_var(returns, confidence_level=0.95):
+    """
+    Рассчитывает параметрический VaR при предположении нормального распределения
+    """
+    mean_return = np.mean(returns)
+    std_return = np.std(returns)
+    
+    # VaR для нормального распределения
+    z_score = norm.ppf(1 - confidence_level)
+    var = -(mean_return - z_score * std_return)
+    return var
+
+# Параметрический VaR (t-распределение)
+def parametric_var_t(returns, confidence_level=0.95):
+    """
+    Рассчитывает параметрический VaR при предположении t-распределения
+    """
+    # Оцениваем параметры t-распределения
+    df, loc, scale = t.fit(returns)
+    
+    # VaR для t-распределения
+    z_score = t.ppf(1 - confidence_level, df, loc, scale)
+    var = -z_score
+    return var
+
+# Рассчитываем VaR различными методами
+confidence_level = 0.95
+hist_var = historical_var(portfolio_returns, confidence_level)
+param_var = parametric_var(portfolio_returns, confidence_level)
+param_var_t_dist = parametric_var_t(portfolio_returns, confidence_level)
+
+print('Расчет VaR (95% уровень доверия):')
+print(f'Исторический VaR: {hist_var:.4f} ({hist_var*100:.2f}%)')
+print(f'Параметрический VaR (нормальное распределение): {param_var:.4f} ({param_var*100:.2f}%)')
+print(f'Параметрический VaR (t-распределение): {param_var_t_dist:.4f} ({param_var_t_dist*100:.2f}%)')
+
+# Визуализация распределения доходностей
+plt.figure(figsize=(15, 10))
+
+plt.subplot(2, 3, 1)
+plt.hist(portfolio_returns, bins=50, alpha=0.7, edgecolor='black')
+plt.axvline(-hist_var, color='r', linestyle='--', linewidth=2, label=f'Исторический VaR: {-hist_var:.4f}')
+plt.xlabel('Доходность')
+plt.ylabel('Частота')
+plt.title('Распределение доходностей портфеля')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Сравнение VaR при различных уровнях доверия
+confidence_levels = np.arange(0.90, 1.00, 0.01)
+hist_vars = []
+param_vars = []
+param_t_vars = []
+
+for cl in confidence_levels:
+    hist_vars.append(historical_var(portfolio_returns, cl))
+    param_vars.append(parametric_var(portfolio_returns, cl))
+    param_t_vars.append(parametric_var_t(portfolio_returns, cl))
+
+plt.subplot(2, 3, 2)
+plt.plot(confidence_levels, hist_vars, 'o-', label='Исторический VaR')
+plt.plot(confidence_levels, param_vars, 's-', label='Параметрический VaR (нормальное)')
+plt.plot(confidence_levels, param_t_vars, '^-', label='Параметрический VaR (t-распределение)')
+plt.xlabel('Уровень доверия')
+plt.ylabel('VaR')
+plt.title('VaR при различных уровнях доверия')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Расчет VaR для разных горизонтов
+horizons = [1, 5, 10, 20]  # дни
+daily_var = historical_var(portfolio_returns, 0.95)
+horizon_vars = [daily_var * np.sqrt(h) for h in horizons]
+
+plt.subplot(2, 3, 3)
+plt.plot(horizons, horizon_vars, 'o-', linewidth=2, markersize=8)
+plt.xlabel('Горизонт (дни)')
+plt.ylabel('VaR')
+plt.title('VaR для различных горизонтов')
+plt.grid(True, alpha=0.3)
+
+# Тест на нормальность
+from scipy.stats import shapiro, kstest
+
+shapiro_stat, shapiro_p = shapiro(portfolio_returns[:5000])  # Ограничиваем для теста Шапиро
+ks_stat, ks_p = kstest(portfolio_returns, 'norm', args=(np.mean(portfolio_returns), np.std(portfolio_returns)))
+
+plt.subplot(2, 3, 4)
+# Q-Q plot
+from scipy.stats import probplot
+probplot(portfolio_returns, dist="norm", plot=plt)
+plt.title('Q-Q plot (нормальное распределение)')
+plt.grid(True, alpha=0.3)
+
+print(f'
+Тесты на нормальность:')
+print(f'Тест Шапиро-Уилка: статистика={shapiro_stat:.4f}, p-value={shapiro_p:.4f}')
+print(f'KS-тест: статистика={ks_stat:.4f}, p-value={ks_p:.4f}')
+if shapiro_p < 0.05:
+    print('Данные не соответствуют нормальному распределению (H0 отвергается)')
+else:
+    print('Данные соответствуют нормальному распределению (H0 не отвергается)')
+
+# Расчет VaR для портфеля с позициями
+# Пример: портфель из 3 активов
+np.random.seed(42)
+n_assets = 3
+asset_weights = np.array([0.4, 0.3, 0.3])  # веса активов
+
+# Генерируем коррелированные доходности
+corr_matrix = np.array([
+    [1.0, 0.3, 0.2],
+    [0.3, 1.0, 0.4],
+    [0.2, 0.4, 1.0]
+])
+
+L = np.linalg.cholesky(corr_matrix)
+uncorr_returns = np.random.normal(0, 0.02, (n_days, n_assets))
+corr_returns = uncorr_returns @ L.T
+
+# Средние доходности для каждого актива
+means = np.array([0.0005, 0.0007, 0.0003])
+corr_returns = corr_returns + means
+
+# Доходность портфеля
+portfolio_returns_multi = corr_returns @ asset_weights
+
+# Рассчитываем VaR для многомерного портфеля
+portfolio_hist_var = historical_var(portfolio_returns_multi, 0.95)
+portfolio_param_var = parametric_var(portfolio_returns_multi, 0.95)
+
+plt.subplot(2, 3, 5)
+plt.hist(portfolio_returns_multi, bins=50, alpha=0.7, edgecolor='black')
+plt.axvline(-portfolio_hist_var, color='r', linestyle='--', linewidth=2, 
+           label=f'VaR: {-portfolio_hist_var:.4f}')
+plt.xlabel('Доходность портфеля')
+plt.ylabel('Частота')
+plt.title('Распределение доходностей многомерного портфеля')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+print(f'
+VaR для многомерного портфеля:')
+print(f'Исторический VaR: {portfolio_hist_var:.4f} ({portfolio_hist_var*100:.2f}%)')
+print(f'Параметрический VaR: {portfolio_param_var:.4f} ({portfolio_param_var*100:.2f}%)')
+
+# Анализ хвостов распределения
+plt.subplot(2, 3, 6)
+# Эмпирическая функция распределения
+sorted_returns = np.sort(portfolio_returns)
+ecdf = np.arange(1, len(sorted_returns) + 1) / len(sorted_returns)
+
+# Теоретическая функция распределения (нормальное)
+norm_cdf = norm.cdf(sorted_returns, np.mean(portfolio_returns), np.std(portfolio_returns))
+
+plt.plot(sorted_returns, ecdf, label='Эмпирическая')
+plt.plot(sorted_returns, norm_cdf, label='Нормальное распределение')
+plt.xlabel('Доходность')
+plt.ylabel('Накопленная вероятность')
+plt.title('Сравнение распределений')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Практический пример 2: Expected Shortfall (CVaR)
+
+```python
+# Расчет Expected Shortfall
+def expected_shortfall(returns, confidence_level=0.95):
+    """
+    Рассчитывает Expected Shortfall (Conditional VaR)
+    
+    Параметры:
+    returns : array - исторические доходности
+    confidence_level : float - уровень доверия
+    """
+    # Рассчитываем VaR
+    var = historical_var(returns, confidence_level)
+    
+    # Рассчитываем средний убыток при превышении VaR
+    losses_beyond_var = -returns[returns < -var]
+    es = np.mean(losses_beyond_var)
+    
+    return es
+
+# Расчет Expected Shortfall различными методами
+es_hist = expected_shortfall(portfolio_returns, 0.95)
+
+# Параметрический ES (нормальное распределение)
+def parametric_es(returns, confidence_level=0.95):
+    """
+    Рассчитывает параметрический Expected Shortfall при нормальном распределении
+    """
+    mean_return = np.mean(returns)
+    std_return = np.std(returns)
+    
+    # Для нормального распределения
+    alpha = 1 - confidence_level
+    z_alpha = norm.ppf(alpha)
+    es = -mean_return + std_return * norm.pdf(z_alpha) / alpha
+    
+    return es
+
+es_param = parametric_es(portfolio_returns, 0.95)
+
+# Параметрический ES (t-распределение)
+def parametric_es_t(returns, confidence_level=0.95):
+    """
+    Рассчитывает параметрический Expected Shortfall при t-распределении
+    """
+    df, loc, scale = t.fit(returns)
+    alpha = 1 - confidence_level
+    z_alpha = t.ppf(alpha, df, loc, scale)
+    
+    # Для t-распределения
+    es = -loc + scale * (t.pdf(z_alpha, df) * (df + z_alpha**2) / (df - 1)) / alpha
+    
+    return es
+
+es_param_t = parametric_es_t(portfolio_returns, 0.95)
+
+print('Расчет Expected Shortfall (95% уровень доверия):')
+print(f'Исторический ES: {es_hist:.4f} ({es_hist*100:.2f}%)')
+print(f'Параметрический ES (нормальное распределение): {es_param:.4f} ({es_param*100:.2f}%)')
+print(f'Параметрический ES (t-распределение): {es_param_t:.4f} ({es_param_t*100:.2f}%)')
+
+# Сравнение VaR и ES
+confidence_levels = np.arange(0.90, 0.995, 0.005)
+vars_hist = []
+ess_hist = []
+
+for cl in confidence_levels:
+    vars_hist.append(historical_var(portfolio_returns, cl))
+    ess_hist.append(expected_shortfall(portfolio_returns, cl))
+
+plt.figure(figsize=(15, 5))
+
+plt.subplot(1, 3, 1)
+plt.plot(confidence_levels, vars_hist, 'o-', label='VaR')
+plt.plot(confidence_levels, ess_hist, 's-', label='ES')
+plt.xlabel('Уровень доверия')
+plt.ylabel('Значение')
+plt.title('Сравнение VaR и ES')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Отношение ES к VaR
+es_to_var_ratio = np.array(ess_hist) / np.array(vars_hist)
+
+plt.subplot(1, 3, 2)
+plt.plot(confidence_levels, es_to_var_ratio, 'o-', linewidth=2)
+plt.xlabel('Уровень доверия')
+plt.ylabel('ES/VaR')
+plt.title('Отношение ES к VaR')
+plt.axhline(y=1, color='r', linestyle='--', alpha=0.7, label='ES = VaR')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Анализ для различных порогов
+thresholds = [0.90, 0.95, 0.99]
+plt.subplot(1, 3, 3)
+
+for threshold in thresholds:
+    var_t = historical_var(portfolio_returns, threshold)
+    es_t = expected_shortfall(portfolio_returns, threshold)
+    
+    # Визуализируем хвосты
+    tail_losses = -portfolio_returns[portfolio_returns < -var_t]
+    plt.hist(tail_losses, alpha=0.5, label=f'Уровень {threshold}: VaR={var_t:.4f}, ES={es_t:.4f}', bins=30)
+
+plt.xlabel('Убытки за пределами VaR')
+plt.ylabel('Частота')
+plt.title('Распределение убытков за пределами VaR')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Сравнение для многомерного портфеля
+portfolio_es_hist = expected_shortfall(portfolio_returns_multi, 0.95)
+portfolio_es_param = parametric_es(portfolio_returns_multi, 0.95)
+
+print(f'
+Expected Shortfall для многомерного портфеля:')
+print(f'Исторический ES: {portfolio_es_hist:.4f} ({portfolio_es_hist*100:.2f}%)')
+print(f'Параметрический ES: {portfolio_es_param:.4f} ({portfolio_es_param*100:.2f}%)')
+
+# Анализ коэффициента хвоста
+def tail_ratio(returns, confidence_level=0.95):
+    """
+    Рассчитывает коэффициент хвоста (отношение ожидаемых убытков к VaR)
+    """
+    var = historical_var(returns, confidence_level)
+    es = expected_shortfall(returns, confidence_level)
+    return es / var
+
+tail_ratio_single = tail_ratio(portfolio_returns, 0.95)
+tail_ratio_multi = tail_ratio(portfolio_returns_multi, 0.95)
+
+print(f'
+Коэффициенты хвоста:')
+print(f'Одномерный портфель: {tail_ratio_single:.3f}')
+print(f'Многомерный портфель: {tail_ratio_multi:.3f}')
+```
+
+## Практический пример 3: Stress testing и сценарный анализ
+
+```python
+# Сценарный анализ и стресс-тестирование
+def stress_test_portfolio(returns, shock_scenarios):
+    """
+    Выполняет стресс-тестирование портфеля при различных сценариях
+    
+    Параметры:
+    returns : array - исторические доходности
+    shock_scenarios : dict - словарь сценариев шоков
+    """
+    results = {}
+    
+    # Базовый случай (без шоков)
+    base_var = historical_var(returns, 0.95)
+    base_es = expected_shortfall(returns, 0.95)
+    results['Базовый'] = {'VaR': base_var, 'ES': base_es}
+    
+    # Применяем сценарии шоков
+    for scenario_name, shock_params in shock_scenarios.items():
+        # Применяем шок к доходностям
+        shocked_returns = returns.copy()
+        
+        if shock_params['type'] == 'scale':
+            # Масштабируем волатильность
+            shocked_returns = shocked_returns * shock_params['factor']
+        elif shock_params['type'] == 'shift':
+            # Сдвигаем среднюю доходность
+            shocked_returns = shocked_returns + shock_params['shift']
+        elif shock_params['type'] == 'tail':
+            # Увеличиваем тяжесть хвостов
+            # Находим экстремальные значения и усиливаем их
+            threshold = np.percentile(shocked_returns, 5)  # 5-й процентиль
+            extreme_losses = shocked_returns < threshold
+            shocked_returns[extreme_losses] = shocked_returns[extreme_losses] * shock_params['factor']
+        elif shock_params['type'] == 'correlation':
+            # Увеличиваем корреляцию (для многомерного портфеля)
+            # Этот сценарий применим к многомерному портфеля
+            pass  # Реализация зависит от конкретного портфеля
+        
+        # Рассчитываем метрики для шокированных данных
+        shocked_var = historical_var(shocked_returns, 0.95)
+        shocked_es = expected_shortfall(shocked_returns, 0.95)
+        
+        results[scenario_name] = {
+            'VaR': shocked_var, 
+            'ES': shocked_es,
+            'VaR_change': (shocked_var - base_var) / base_var * 100,
+            'ES_change': (shocked_es - base_es) / base_es * 100
+        }
+    
+    return results
+
+# Определяем сценарии стресс-тестирования
+shock_scenarios = {
+    'Повышенная волатильность': {
+        'type': 'scale',
+        'factor': 2.0  # Удваиваем волатильность
+    },
+    'Рыночный кризис': {
+        'type': 'shift',
+        'shift': -0.03  # Снижаем среднюю доходность на 3%
+    },
+    'Тяжелые хвосты': {
+        'type': 'tail',
+        'factor': 1.5  # Усиливаем экстремальные убытки на 50%
+    }
+}
+
+# Выполняем стресс-тестирование
+stress_results = stress_test_portfolio(portfolio_returns, shock_scenarios)
+
+print('Результаты стресс-тестирования (одномерный портфель):')
+for scenario, metrics in stress_results.items():
+    print(f'
+Сценарий: {scenario}')
+    print(f'  VaR: {metrics["VaR"]:.4f} ({metrics.get("VaR_change", 0):+.2f}%)')
+    print(f'  ES: {metrics["ES"]:.4f} ({metrics.get("ES_change", 0):+.2f}%)')
+
+# Стресс-тестирование для многомерного портфеля
+multi_shock_scenarios = {
+    'Повышенная волатильность': {
+        'type': 'scale',
+        'factor': 2.0
+    },
+    'Рыночный кризис': {
+        'type': 'shift',
+        'shift': -0.03
+    },
+    'Увеличение корреляции': {
+        'type': 'correlation',
+        'factor': 1.5  # Увеличиваем корреляцию на 50%
+    }
+}
+
+stress_results_multi = stress_test_portfolio(portfolio_returns_multi, shock_scenarios)
+
+print('
+
+Результаты стресс-тестирования (многомерный портфель):')
+for scenario, metrics in stress_results_multi.items():
+    print(f'
+Сценарий: {scenario}')
+    print(f'  VaR: {metrics["VaR"]:.4f} ({metrics.get("VaR_change", 0):+.2f}%)')
+    print(f'  ES: {metrics["ES"]:.4f} ({metrics.get("ES_change", 0):+.2f}%)')
+
+# Визуализация результатов стресс-тестирования
+plt.figure(figsize=(15, 10))
+
+# Сравнение VaR по сценариям
+scenarios = list(stress_results.keys())
+base_var = stress_results['Базовый']['VaR']
+vars_single = [stress_results[scen]['VaR'] for scen in scenarios]
+vars_multi = [stress_results_multi[scen]['VaR'] for scen in scenarios]
+
+plt.subplot(2, 3, 1)
+x_pos = np.arange(len(scenarios))
+plt.bar(x_pos - 0.2, vars_single, 0.4, label='Одномерный портфель', alpha=0.7)
+plt.bar(x_pos + 0.2, vars_multi, 0.4, label='Многомерный портфель', alpha=0.7)
+plt.xlabel('Сценарии')
+plt.ylabel('VaR')
+plt.title('Сравнение VaR по сценариям')
+plt.xticks(x_pos, scenarios, rotation=45, ha='right')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Сравнение ES по сценариям
+es_single = [stress_results[scen]['ES'] for scen in scenarios]
+es_multi = [stress_results_multi[scen]['ES'] for scen in scenarios]
+
+plt.subplot(2, 3, 2)
+plt.bar(x_pos - 0.2, es_single, 0.4, label='Одномерный портфель', alpha=0.7)
+plt.bar(x_pos + 0.2, es_multi, 0.4, label='Многомерный портфель', alpha=0.7)
+plt.xlabel('Сценарии')
+plt.ylabel('ES')
+plt.title('Сравнение ES по сценариям')
+plt.xticks(x_pos, scenarios, rotation=45, ha='right')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Изменение VaR по сценариям
+var_changes_single = [stress_results[scen].get('VaR_change', 0) for scen in scenarios]
+var_changes_multi = [stress_results_multi[scen].get('VaR_change', 0) for scen in scenarios]
+
+plt.subplot(2, 3, 3)
+plt.bar(x_pos - 0.2, var_changes_single, 0.4, label='Одномерный портфель', alpha=0.7)
+plt.bar(x_pos + 0.2, var_changes_multi, 0.4, label='Многомерный портфель', alpha=0.7)
+plt.xlabel('Сценарии')
+plt.ylabel('Изменение VaR (%)')
+plt.title('Процентное изменение VaR')
+plt.xticks(x_pos, scenarios, rotation=45, ha='right')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Моделирование кризисного сценария
+# Создаем искусственный кризисный период
+crisis_returns = portfolio_returns.copy()
+crisis_start = len(crisis_returns) // 2
+crisis_duration = 60  # 60 торговых дней
+
+# Симулируем кризис: резкое падение и повышенная волатильность
+crisis_shock = np.random.normal(-0.05, 0.04, crisis_duration)
+crisis_returns[crisis_start:crisis_start+crisis_duration] = crisis_shock
+
+# Сравниваем метрики до и после кризиса
+pre_crisis_returns = portfolio_returns[:crisis_start]
+post_crisis_returns = portfolio_returns[crisis_start+crisis_duration:]
+
+pre_crisis_var = historical_var(pre_crisis_returns, 0.95)
+post_crisis_var = historical_var(post_crisis_returns, 0.95)
+crisis_var = historical_var(crisis_returns[crisis_start:crisis_start+crisis_duration], 0.95)
+
+plt.subplot(2, 3, 4)
+periods = ['До кризиса', 'Кризис', 'После кризиса']
+vars_crisis = [pre_crisis_var, crisis_var, post_crisis_var]
+plt.bar(periods, vars_crisis, alpha=0.7)
+plt.ylabel('VaR')
+plt.title('VaR в кризисный период')
+plt.grid(True, alpha=0.3)
+
+# Анализ максимальных просадок
+def max_drawdown(returns):
+    """
+    Рассчитывает максимальную просадку
+    """
+    cumulative = np.cumprod(1 + returns)
+    running_max = np.maximum.accumulate(cumulative)
+    drawdown = (cumulative - running_max) / running_max
+    return np.min(drawdown)
+
+pre_crisis_dd = max_drawdown(pre_crisis_returns)
+crisis_dd = max_drawdown(crisis_returns[crisis_start:crisis_start+crisis_duration])
+post_crisis_dd = max_drawdown(post_crisis_returns)
+
+plt.subplot(2, 3, 5)
+drawdowns = [pre_crisis_dd, crisis_dd, post_crisis_dd]
+plt.bar(periods, drawdowns, alpha=0.7, color=['green', 'red', 'blue'])
+plt.ylabel('Максимальная просадка')
+plt.title('Максимальные просадки по периодам')
+plt.grid(True, alpha=0.3)
+
+# Эквити кривая с кризисом
+equity_curve = np.cumprod(1 + crisis_returns)
+plt.subplot(2, 3, 6)
+plt.plot(equity_curve)
+plt.axvline(x=crisis_start, color='r', linestyle='--', alpha=0.7, label='Начало кризиса')
+plt.axvline(x=crisis_start+crisis_duration, color='r', linestyle='--', alpha=0.7, label='Конец кризиса')
+plt.xlabel('Время')
+plt.ylabel('Эквити')
+plt.title('Эквити кривая с кризисным периодом')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Выводим сводную статистику
+print(f'
+Сводная статистика кризисного анализа:')
+print(f'Максимальная просадка до кризиса: {pre_crisis_dd:.2%}')
+print(f'Максимальная просадка во время кризиса: {crisis_dd:.2%}')
+print(f'Максимальная просадка после кризиса: {post_crisis_dd:.2%}')
+print(f'VaR до кризиса: {pre_crisis_var:.4f}')
+print(f'VaR во время кризиса: {crisis_var:.4f}')
+print(f'VaR после кризиса: {post_crisis_var:.4f}')
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Скачайте реальные данные по доходностям портфеля из 5 акций за последние 3 года. Рассчитайте VaR и ES различными методами. Сравните результаты и объясните различия.
+
+2. **Продвинутое упражнение**: Разработайте собственный стресс-тест с 5 различными сценариями для реального портфеля. Оцените, как каждый сценарий влияет на VaR и ES. Предложите меры по снижению риска.
+
+3. **Аналитическое упражнение**: Объясните, почему Expected Shortfall считается более предпочтительной мерой риска по сравнению с VaR. В каких случаях различие наиболее значимо?

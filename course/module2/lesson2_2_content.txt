@@ -1,0 +1,241 @@
+# Lesson 2.2: Регрессионный анализ
+
+## OLS, МНК с ограничениями
+
+Метод наименьших квадратов (OLS) - основной инструмент регрессионного анализа в финансах.
+
+### Математическая основа
+
+Для линейной регрессии:
+14788y = Xeta + arepsilon14788
+
+Оценка параметров:
+14788\hat{eta} = (X^T X)^{-1} X^T y14788
+
+Ковариационная матрица оценок:
+14788Var(\hat{eta}) = \sigma^2 (X^T X)^{-1}14788
+
+Где σ² - дисперсия ошибок.
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Факторные модели (Fama-French, Carhart)
+- Альфа и бета стратегий
+- Риск-факторы и их премии
+
+## Автокорреляция и гетероскедастичность
+
+### Автокорреляция
+Корреляция между последовательными ошибками:
+14788Cov(arepsilon_t, arepsilon_{t-k}) 
+eq 014788
+
+Последствия:
+- Смещенная оценка ковариационной матрицы
+- Ненадежные t-статистики
+
+### Гетероскедастичность
+Непостоянная дисперсия ошибок:
+14788Var(arepsilon_t) = \sigma_t^214788
+
+Последствия:
+- Неэффективные оценки
+- Ненадежные доверительные интервалы
+
+## Практика: построение факторной модели
+
+Факторные модели объясняют доходность актива через воздействие систематических факторов.
+
+### Модель Fama-French 3 фактора:
+14788R_i - R_f = lpha_i + eta_{i,MKT}(R_M - R_f) + eta_{i,SMB}SMB + eta_{i,HML}HML + arepsilon_i14788
+
+Где:
+- Rᵢ - доходность актива
+- R_f - безрисковая ставка
+- R_M - доходность рынка
+- SMB (Small Minus Big) - премия за размер
+- HML (High Minus Low) - премия за стоимость
+
+## Практический пример 1: OLS регрессия для альфа и бета
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import r2_score
+import statsmodels.api as sm
+
+# Генерируем синтетические данные
+np.random.seed(42)
+n = 252  # Торговых дней в году
+
+# Рыночная доходность (CAPM фактор)
+market_returns = np.random.normal(0.0005, 0.015, n)
+
+# Доходность актива (например, акции Apple)
+# С бета = 1.2, альфа = 0.0002 (2 базисных пункта в день)
+asset_returns = 0.0002 + 1.2 * market_returns + np.random.normal(0, 0.01, n)
+
+# Создаем DataFrame
+data = pd.DataFrame({
+    'market_return': market_returns,
+    'asset_return': asset_returns
+})
+
+# OLS регрессия: Asset Return = α + β * Market Return + ε
+X = sm.add_constant(data['market_return'])  # Добавляем константу для альфы
+y = data['asset_return']
+
+# Подгоняем модель
+model = sm.OLS(y, X).fit()
+
+# Выводим результаты
+print('Результаты OLS регрессии:')
+print(model.summary())
+
+# Извлекаем параметры
+alpha = model.params['const']
+beta = model.params['market_return']
+alpha_t_stat = model.tvalues['const']
+beta_t_stat = model.tvalues['market_return']
+r_squared = model.rsquared
+
+print(f'
+Параметры модели:')
+print(f'Альфа (α): {alpha:.6f} (t-статистика: {alpha_t_stat:.2f})')
+print(f'Бета (β): {beta:.4f} (t-статистика: {beta_t_stat:.2f})')
+print(f'R-квадрат: {r_squared:.4f}')
+
+# Визуализация
+plt.figure(figsize=(10, 6))
+plt.scatter(data['market_return'], data['asset_return'], alpha=0.6)
+plt.xlabel('Рыночная доходность')
+plt.ylabel('Доходность актива')
+plt.title('CAPM регрессия')
+
+# Линия регрессии
+x_line = np.linspace(data['market_return'].min(), data['market_return'].max(), 100)
+y_line = alpha + beta * x_line
+plt.plot(x_line, y_line, 'r-', linewidth=2, label=f'α={alpha:.5f}, β={beta:.3f}')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
+```
+
+## Практический пример 2: Модель Fama-French 3 фактора
+
+```python
+# Генерируем данные для 3-факторной модели Fama-French
+np.random.seed(42)
+n = 252
+
+# Факторы Fama-French
+market_factor = np.random.normal(0.0005, 0.015, n)  # Рынок (MKT)
+smb_factor = np.random.normal(0.0002, 0.01, n)      # Размер (SMB)
+hml_factor = np.random.normal(0.0001, 0.012, n)     # Стоимость (HML)
+
+# Доходность актива с чувствительностями к факторам
+# α = 0.0001, β_MKT = 1.1, β_SMB = 0.3, β_HML = 0.5
+asset_returns = (0.0001 + 
+                1.1 * market_factor + 
+                0.3 * smb_factor + 
+                0.5 * hml_factor + 
+                np.random.normal(0, 0.008, n))
+
+# Создаем DataFrame
+fama_french_data = pd.DataFrame({
+    'market_factor': market_factor,
+    'smb_factor': smb_factor,
+    'hml_factor': hml_factor,
+    'asset_return': asset_returns
+})
+
+# 3-факторная регрессия
+X_ff = sm.add_constant(fama_french_data[['market_factor', 'smb_factor', 'hml_factor']])
+y_ff = fama_french_data['asset_return']
+
+# Подгоняем модель
+ff_model = sm.OLS(y_ff, X_ff).fit()
+
+# Выводим результаты
+print('Результаты 3-факторной регрессии Fama-French:')
+print(ff_model.summary())
+
+# Извлекаем параметры
+ff_alpha = ff_model.params['const']
+ff_beta_mkt = ff_model.params['market_factor']
+ff_beta_smb = ff_model.params['smb_factor']
+ff_beta_hml = ff_model.params['hml_factor']
+
+print(f'
+Параметры 3-факторной модели:')
+print(f'Альфа (α): {ff_alpha:.6f}')
+print(f'Бета к рынку (β_MKT): {ff_beta_mkt:.4f}')
+print(f'Бета к размеру (β_SMB): {ff_beta_smb:.4f}')
+print(f'Бета к стоимости (β_HML): {ff_beta_hml:.4f}')
+
+# R-квадрат
+ff_r_squared = ff_model.rsquared
+print(f'R-квадрат: {ff_r_squared:.4f}')
+```
+
+## Практический пример 3: Тестирование на автокорреляцию и гетероскедастичность
+
+```python
+from statsmodels.stats.diagnostic import acorr_ljungbox
+from statsmodels.stats.diagnostic import het_breuschpagan
+
+# Получаем остатки из предыдущей модели
+residuals = ff_model.resid
+
+# Тест на автокорреляцию (Ljung-Box)
+lb_stat, lb_pvalue = acorr_ljungbox(residuals, lags=10, return_df=False)
+print('Тест Ljung-Box на автокорреляцию:')
+print(f'Статистика: {lb_stat[-1]:.4f}')
+print(f'p-значение: {lb_pvalue[-1]:.4f}')
+if lb_pvalue[-1] < 0.05:
+    print('Значимая автокорреляция (H0 отвергается)')
+else:
+    print('Нет значимой автокорреляции (H0 не отвергается)')
+
+# Тест на гетероскедастичность (Breusch-Pagan)
+bp_stat, bp_pvalue, _, _ = het_breuschpagan(residuals, X_ff)
+print('
+Тест Breusch-Pagan на гетероскедастичность:')
+print(f'Статистика: {bp_stat:.4f}')
+print(f'p-значение: {bp_pvalue:.4f}')
+if bp_pvalue < 0.05:
+    print('Значимая гетероскедастичность (H0 отвергается)')
+else:
+    print('Нет значимой гетероскедастичности (H0 не отвергается)')
+
+# Визуализация остатков
+plt.figure(figsize=(12, 5))
+
+# Временной ряд остатков
+plt.subplot(1, 2, 1)
+plt.plot(residuals)
+plt.title('Остатки модели')
+plt.xlabel('Время')
+plt.ylabel('Остатки')
+
+# Гистограмма остатков
+plt.subplot(1, 2, 2)
+plt.hist(residuals, bins=30, edgecolor='black', alpha=0.7)
+plt.title('Распределение остатков')
+plt.xlabel('Остатки')
+plt.ylabel('Частота')
+
+plt.tight_layout()
+plt.show()
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Скачайте реальные данные по доходностям акций и рыночному индексу (например, S&P 500) за последние 3 года. Оцените альфу и бету акции с помощью OLS регрессии. Проверьте статистическую значимость коэффициентов.
+
+2. **Продвинутое упражнение**: Постройте 4-факторную модель Кархарта (добавив моментум фактор) для портфеля хедж-фонда. Интерпретируйте коэффициенты и их значимость.
+
+3. **Аналитическое упражнение**: Объясните, почему наличие автокорреляции или гетероскедастичности в остатках делает стандартные ошибки OLS оценок несостоятельными. Как это влияет на интерпретацию результатов?

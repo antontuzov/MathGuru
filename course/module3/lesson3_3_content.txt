@@ -1,0 +1,503 @@
+# Lesson 3.3: Опционные стратегии
+
+## Модель Блэка-Шоулза
+
+Модель Блэка-Шоулза (1973) - основа для оценки опционов.
+
+### Математическая основа
+
+Для европейского опциона колл:
+14788C(S,t) = SN(d_1) - Ke^{-r(T-t)}N(d_2)14788
+
+Где:
+-  = rac{\ln(S/K) + (r + \sigma^2/2)(T-t)}{\sigma\sqrt{T-t}}$
+-  = d_1 - \sigma\sqrt{T-t}$
+- S - текущая цена актива
+- K - цена исполнения
+- r - безрисковая ставка
+- σ - волатильность
+- T-t - время до экспирации
+- N(·) - функция стандартного нормального распределения
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Оценка справедливой цены опционов
+- Хеджирование позиций
+- Создание сложных опционных стратегий
+
+## Волатильность smile/skew
+
+Улыбка волатильности - эмпирическое наблюдение, что implied volatility зависит от страйка.
+
+### Математическая основа
+
+Implied volatility - значение σ, которое делает рыночную цену опциона равной теоретической цене Блэка-Шоулза.
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Арбитражные возможности
+- Рыночные ожидания экстремальных движений
+- Корректировка моделей оценки
+
+## Расчет и хеджирование Greeks
+
+Greeks измеряют чувствительность цены опциона к различным параметрам.
+
+## Практический пример 1: Модель Блэка-Шоулза и Greeks
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+from scipy.optimize import brentq
+
+# Реализация модели Блэка-Шоулза
+def black_scholes_option_price(S, K, T, r, sigma, option_type='call'):
+    """
+    Рассчитывает цену опциона по модели Блэка-Шоулза
+    
+    Параметры:
+    S : float - текущая цена базового актива
+    K : float - цена исполнения
+    T : float - время до экспирации (в годах)
+    r : float - безрисковая ставка
+    sigma : float - волатильность
+    option_type : str - тип опциона ('call' или 'put')
+    """
+    
+    if T <= 0:
+        if option_type == 'call':
+            return max(S - K, 0)
+        else:
+            return max(K - S, 0)
+    
+    d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
+    d2 = d1 - sigma * np.sqrt(T)
+    
+    if option_type == 'call':
+        price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
+    else:
+        price = K * np.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
+    
+    return price
+
+# Расчет Greeks
+def calculate_greeks(S, K, T, r, sigma, option_type='call'):
+    """
+    Рассчитывает Greeks для опциона
+    """
+    
+    if T <= 0:
+        if option_type == 'call':
+            delta = 1.0 if S > K else 0.0
+        else:
+            delta = -1.0 if S < K else 0.0
+        return {
+            'delta': delta, 'gamma': 0.0, 'vega': 0.0, 
+            'theta': 0.0, 'rho': 0.0
+        }
+    
+    d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
+    d2 = d1 - sigma * np.sqrt(T)
+    
+    # Расчет Greeks
+    if option_type == 'call':
+        delta = norm.cdf(d1)
+        theta = - (S * norm.pdf(d1) * sigma) / (2 * np.sqrt(T)) - r * K * np.exp(-r * T) * norm.cdf(d2)
+        rho = K * T * np.exp(-r * T) * norm.cdf(d2)
+    else:
+        delta = norm.cdf(d1) - 1
+        theta = - (S * norm.pdf(d1) * sigma) / (2 * np.sqrt(T)) + r * K * np.exp(-r * T) * norm.cdf(-d2)
+        rho = -K * T * np.exp(-r * T) * norm.cdf(-d2)
+    
+    gamma = norm.pdf(d1) / (S * sigma * np.sqrt(T))
+    vega = S * norm.pdf(d1) * np.sqrt(T)
+    
+    return {
+        'delta': delta,
+        'gamma': gamma,
+        'vega': vega / 100,  # обычно выражается в пунктах волатильности
+        'theta': theta / 365,  # обычно выражается в дневном изменении
+        'rho': rho / 100  # обычно выражается в пунктах ставки
+    }
+
+# Пример расчета
+S = 100  # цена актива
+K = 100  # цена исполнения
+T = 30/365  # 30 дней до экспирации
+r = 0.05  # 5% безрисковая ставка
+sigma = 0.2  # 20% волатильность
+
+# Рассчитываем цену опциона колл
+call_price = black_scholes_option_price(S, K, T, r, sigma, 'call')
+call_greeks = calculate_greeks(S, K, T, r, sigma, 'call')
+
+# Рассчитываем цену опциона пут
+put_price = black_scholes_option_price(S, K, T, r, sigma, 'put')
+put_greeks = calculate_greeks(S, K, T, r, sigma, 'put')
+
+print('Опцион колл:')
+print(f'Цена: {call_price:.4f}')
+print(f'Дельта: {call_greeks["delta"]:.4f}')
+print(f'Гамма: {call_greeks["gamma"]:.6f}')
+print(f'Вега: {call_greeks["vega"]:.6f}')
+print(f'Тета: {call_greeks["theta"]:.6f}')
+print(f'Ро: {call_greeks["rho"]:.6f}')
+
+print('
+Опцион пут:')
+print(f'Цена: {put_price:.4f}')
+print(f'Дельта: {put_greeks["delta"]:.4f}')
+print(f'Гамма: {put_greeks["gamma"]:.6f}')
+print(f'Вега: {put_greeks["vega"]:.6f}')
+print(f'Тета: {put_greeks["theta"]:.6f}')
+print(f'Ро: {put_greeks["rho"]:.6f}')
+
+# Визуализация зависимости цены опциона от цены актива
+S_range = np.linspace(80, 120, 100)
+call_prices = [black_scholes_option_price(s, K, T, r, sigma, 'call') for s in S_range]
+put_prices = [black_scholes_option_price(s, K, T, r, sigma, 'put') for s in S_range]
+
+plt.figure(figsize=(12, 8))
+
+plt.subplot(2, 2, 1)
+plt.plot(S_range, call_prices, label='Колл')
+plt.plot(S_range, put_prices, label='Пут')
+plt.xlabel('Цена актива')
+plt.ylabel('Цена опциона')
+plt.title('Зависимость цены опциона от цены актива')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Визуализация Greeks
+call_deltas = [calculate_greeks(s, K, T, r, sigma, 'call')['delta'] for s in S_range]
+put_deltas = [calculate_greeks(s, K, T, r, sigma, 'put')['delta'] for s in S_range]
+
+plt.subplot(2, 2, 2)
+plt.plot(S_range, call_deltas, label='Колл Дельта')
+plt.plot(S_range, put_deltas, label='Пут Дельта')
+plt.xlabel('Цена актива')
+plt.ylabel('Дельта')
+plt.title('Зависимость Дельты от цены актива')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Зависимость цены опциона от волатильности
+sigma_range = np.linspace(0.05, 0.5, 100)
+call_prices_vol = [black_scholes_option_price(S, K, T, r, sigma_val, 'call') for sigma_val in sigma_range]
+put_prices_vol = [black_scholes_option_price(S, K, T, r, sigma_val, 'put') for sigma_val in sigma_range]
+
+plt.subplot(2, 2, 3)
+plt.plot(sigma_range, call_prices_vol, label='Колл')
+plt.plot(sigma_range, put_prices_vol, label='Пут')
+plt.xlabel('Волатильность')
+plt.ylabel('Цена опциона')
+plt.title('Зависимость цены опциона от волатильности')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Временная зависимость
+T_range = np.linspace(0.01, 1, 100)  # от 1 дня до 1 года
+call_prices_time = [black_scholes_option_price(S, K, T_val, r, sigma, 'call') for T_val in T_range]
+put_prices_time = [black_scholes_option_price(S, K, T_val, r, sigma, 'put') for T_val in T_range]
+
+plt.subplot(2, 2, 4)
+plt.plot(T_range * 365, call_prices_time, label='Колл')
+plt.plot(T_range * 365, put_prices_time, label='Пут')
+plt.xlabel('Время до экспирации (дни)')
+plt.ylabel('Цена опциона')
+plt.title('Зависимость цены опциона от времени до экспирации')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Практический пример 2: Волатильность smile/skew
+
+```python
+# Моделирование волатильности smile/skew
+def implied_volatility(market_price, S, K, T, r, option_type='call'):
+    """
+    Рассчитывает implied volatility методом бисекции
+    """
+    
+    def objective(sigma):
+        return black_scholes_option_price(S, K, T, r, sigma, option_type) - market_price
+    
+    # Используем метод Брента для нахождения корня
+    try:
+        implied_vol = brentq(objective, 0.001, 5.0)
+        return implied_vol
+    except ValueError:
+        return np.nan
+
+# Генерируем данные для улыбки волатильности
+np.random.seed(42)
+S = 100
+T = 30/365
+r = 0.05
+
+# Создаем искусственную улыбку волатильности
+strikes = np.linspace(80, 120, 21)
+# Улыбка: минимальная волатильность для ATM опциона
+true_volatilities = 0.15 + 0.1 * ((strikes - S) / S) ** 2
+
+# Рассчитываем рыночные цены с учетом улыбки
+market_prices = []
+for i, K in enumerate(strikes):
+    price = black_scholes_option_price(S, K, T, r, true_volatilities[i], 'call')
+    # Добавляем небольшой шум
+    price_with_noise = price * (1 + np.random.normal(0, 0.01))
+    market_prices.append(price_with_noise)
+
+# Рассчитываем implied volatilities
+implied_vols = []
+for i, K in enumerate(strikes):
+    iv = implied_volatility(market_prices[i], S, K, T, r, 'call')
+    implied_vols.append(iv)
+
+# Визуализация улыбки волатильности
+plt.figure(figsize=(12, 8))
+
+plt.subplot(2, 2, 1)
+plt.plot(strikes, true_volatilities, 'b-', linewidth=2, label='Истинная волатильность')
+plt.plot(strikes, implied_vols, 'ro-', label='Implied volatility')
+plt.xlabel('Страйк')
+plt.ylabel('Волатильность')
+plt.title('Улыбка волатильности')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Сравнение цен
+bs_prices = [black_scholes_option_price(S, K, T, r, 0.2, 'call') for K in strikes]
+
+plt.subplot(2, 2, 2)
+plt.plot(strikes, market_prices, 'ro-', label='Рыночные цены')
+plt.plot(strikes, bs_prices, 'b--', label='Цены BS (σ=20%)')
+plt.xlabel('Страйк')
+plt.ylabel('Цена опциона')
+plt.title('Сравнение цен опционов')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Skew для разных сроков
+T_values = [7/365, 30/365, 90/365, 180/365]
+skew_plot = plt.subplot(2, 2, 3)
+
+for T_val in T_values:
+    # Для каждого срока создаем свою улыбку
+    term_vols = 0.15 + 0.05 * ((strikes - S) / S) ** 2 + 0.02 * (T_val * 365 / 30)  # Эффект срока
+    plt.plot(strikes, term_vols, label=f'{int(T_val*365)} дней')
+
+plt.xlabel('Страйк')
+plt.ylabel('Волатильность')
+plt.title('Волатильность для разных сроков')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Поверхность волатильности
+strike_grid, T_grid = np.meshgrid(np.linspace(80, 120, 30), np.linspace(7/365, 180/365, 30))
+vol_surface = 0.15 + 0.1 * ((strike_grid - S) / S) ** 2 + 0.01 * (T_grid * 365 / 30)
+
+ax = plt.subplot(2, 2, 4, projection='3d')
+surf = ax.plot_surface(strike_grid, T_grid * 365, vol_surface, cmap='viridis')
+ax.set_xlabel('Страйк')
+ax.set_ylabel('Срок до экспирации (дни)')
+ax.set_zlabel('Волатильность')
+ax.set_title('Поверхность волатильности')
+
+plt.tight_layout()
+plt.show()
+
+# Анализ skew
+atm_strike_idx = np.argmin(np.abs(strikes - S))
+atm_vol = implied_vols[atm_strike_idx]
+
+# Рассчитываем skew для OTM put и call
+otm_put_idx = np.argmin(np.abs(strikes - 90))  # 10% OTM put
+otm_call_idx = np.argmin(np.abs(strikes - 110))  # 10% OTM call
+
+otm_put_vol = implied_vols[otm_put_idx]
+otm_call_vol = implied_vols[otm_call_idx]
+
+print('Анализ волатильности smile/skew:')
+print(f'ATM волатильность (страйк {S}): {atm_vol:.4f}')
+print(f'OTM put волатильность (страйк 90): {otm_put_vol:.4f}')
+print(f'OTM call волатильность (страйк 110): {otm_call_vol:.4f}')
+print(f'Skew (put - ATM): {otm_put_vol - atm_vol:.4f}')
+print(f'Skew (call - ATM): {otm_call_vol - atm_vol:.4f}')
+```
+
+## Практический пример 3: Хеджирование Greeks
+
+```python
+# Пример дельта-хеджирования опционного портфеля
+class OptionPortfolio:
+    def __init__(self):
+        self.options = []
+    
+    def add_option(self, S, K, T, r, sigma, option_type, quantity):
+        """
+        Добавляет опцион в портфель
+        """
+        price = black_scholes_option_price(S, K, T, r, sigma, option_type)
+        greeks = calculate_greeks(S, K, T, r, sigma, option_type)
+        
+        self.options.append({
+            'S': S, 'K': K, 'T': T, 'r': r, 'sigma': sigma,
+            'type': option_type, 'quantity': quantity,
+            'price': price, 'greeks': greeks
+        })
+    
+    def calculate_portfolio_greeks(self):
+        """
+        Рассчитывает Greeks для всего портфеля
+        """
+        total_delta = 0
+        total_gamma = 0
+        total_vega = 0
+        total_theta = 0
+        total_rho = 0
+        
+        for option in self.options:
+            qty = option['quantity']
+            greeks = option['greeks']
+            
+            total_delta += qty * greeks['delta']
+            total_gamma += qty * greeks['gamma']
+            total_vega += qty * greeks['vega']
+            total_theta += qty * greeks['theta']
+            total_rho += qty * greeks['rho']
+        
+        return {
+            'delta': total_delta,
+            'gamma': total_gamma,
+            'vega': total_vega,
+            'theta': total_theta,
+            'rho': total_rho
+        }
+    
+    def delta_hedge(self, underlying_price):
+        """
+        Рассчитывает необходимую позицию в базовом активе для дельта-хеджирования
+        """
+        portfolio_greeks = self.calculate_portfolio_greeks()
+        delta_exposure = portfolio_greeks['delta']
+        
+        # Для дельта-нейтральности нужно занять позицию -delta_exposure в базовом активе
+        hedge_position = -delta_exposure
+        
+        return hedge_position, delta_exposure
+
+# Создаем опционный портфель
+portfolio = OptionPortfolio()
+
+# Добавляем позиции
+# Продаем 100 колл опционов ATM
+portfolio.add_option(S=100, K=100, T=30/365, r=0.05, sigma=0.2, option_type='call', quantity=-100)
+
+# Покупаем 50 пут опционов OTM
+portfolio.add_option(S=100, K=95, T=30/365, r=0.05, sigma=0.22, option_type='put', quantity=50)
+
+# Покупаем 30 колл опционов OTM
+portfolio.add_option(S=100, K=105, T=30/365, r=0.05, sigma=0.18, option_type='call', quantity=30)
+
+# Рассчитываем Greeks портфеля
+portfolio_greeks = portfolio.calculate_portfolio_greeks()
+
+print('Greeks портфеля:')
+for greek, value in portfolio_greeks.items():
+    print(f'{greek.capitalize()}: {value:.6f}')
+
+# Рассчитываем дельта-хедж
+hedge_position, delta_exposure = portfolio.delta_hedge(100)
+
+print(f'
+Дельта-хеджирование:')
+print(f'Дельта экспозиция портфеля: {delta_exposure:.2f}')
+print(f'Необходимая позиция в базовом активе: {hedge_position:.2f}')
+
+# Анализ чувствительности к изменению цены актива
+price_changes = np.linspace(-10, 10, 21)
+portfolio_values = []
+deltas = []
+
+for delta_S in price_changes:
+    new_S = 100 + delta_S
+    total_value = 0
+    
+    # Пересчитываем стоимость портфеля при новой цене
+    for option in portfolio.options:
+        new_price = black_scholes_option_price(
+            new_S, option['K'], option['T'], option['r'], option['sigma'], option['type']
+        )
+        total_value += option['quantity'] * new_price
+    
+    portfolio_values.append(total_value)
+    
+    # Пересчитываем дельту
+    temp_portfolio = OptionPortfolio()
+    for option in portfolio.options:
+        temp_portfolio.add_option(
+            new_S, option['K'], option['T'], option['r'], option['sigma'], 
+            option['type'], option['quantity']
+        )
+    temp_greeks = temp_portfolio.calculate_portfolio_greeks()
+    deltas.append(temp_greeks['delta'])
+
+# Визуализация
+plt.figure(figsize=(15, 5))
+
+plt.subplot(1, 3, 1)
+plt.plot(price_changes, portfolio_values)
+plt.xlabel('Изменение цены актива')
+plt.ylabel('Стоимость портфеля')
+plt.title('P&L портфеля')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(1, 3, 2)
+plt.plot(price_changes, deltas)
+plt.xlabel('Изменение цены актива')
+plt.ylabel('Дельта портфеля')
+plt.title('Изменение дельты портфеля')
+plt.grid(True, alpha=0.3)
+
+# Сравнение с дельта-хеджированным портфелем
+hedge_value = hedge_position * (100 + price_changes)  # Стоимость хеджирующей позиции
+total_portfolio_value = np.array(portfolio_values) + hedge_value
+
+plt.subplot(1, 3, 3)
+plt.plot(price_changes, portfolio_values, label='Без хеджирования')
+plt.plot(price_changes, total_portfolio_value, label='С дельта-хеджем')
+plt.xlabel('Изменение цены актива')
+plt.ylabel('Стоимость')
+plt.title('Сравнение с дельта-хеджем')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Анализ эффективности хеджирования
+unhedged_volatility = np.std(portfolio_values)
+hedged_volatility = np.std(total_portfolio_value)
+
+print(f'
+Эффективность дельта-хеджирования:')
+print(f'Волатильность без хеджирования: {unhedged_volatility:.2f}')
+print(f'Волатильность с хеджированием: {hedged_volatility:.2f}')
+print(f'Снижение волатильности: {(unhedged_volatility - hedged_volatility) / unhedged_volatility * 100:.2f}%')
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Рассчитайте Greeks для портфеля, состоящего из 200 пут опционов с K=95 и 150 колл опционов с K=105. Реализуйте дельта-хеджирование и протестируйте его эффективность при изменении цены базового актива на ±5%.
+
+2. **Продвинутое упражнение**: Смоделируйте динамическое дельта-хеджирование с ежедневной ребалансировкой. Сравните результаты с однократным хеджированием. Учтите транзакционные издержки.
+
+3. **Аналитическое упражнение**: Объясните, почему волатильность smile/skew существует на реальных рынках. Как трейдеры хедж-фондов могут использовать это явление для получения прибыли?

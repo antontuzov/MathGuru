@@ -1,0 +1,937 @@
+# Lesson 6.1: Стохастическое исчисление
+
+## Броуновское движение
+
+Броуновское движение - основа стохастических процессов в финансах.
+
+### Математическая основа
+
+Стандартное броуновское движение W(t):
+1. W(0) = 0
+2. Независимые приращения
+3. Нормальные приращения: W(t) - W(s) ~ N(0, t-s)
+4. Непрерывные траектории
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Моделирование случайных колебаний цен
+- Основа для геометрического броуновского движения
+- Базис для опционных моделей
+
+## Ито-процессы и лемма Ито
+
+Ито-процессы - класс стохастических процессов с дрейфом и волатильностью.
+
+### Математическая основа
+
+Ито-процесс:
+$$dX_t = \mu(t, X_t)dt + \sigma(t, X_t)dW_t$$
+
+Лемма Ито:
+$$df(t, X_t) = \left(\frac{\partial f}{\partial t} + \mu\frac{\partial f}{\partial x} + \frac{1}{2}\sigma^2\frac{\partial^2 f}{\partial x^2}\right)dt + \sigma\frac{\partial f}{\partial x}dW_t$$
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Динамика цен активов
+- Хеджирование производных инструментов
+- Оценка риска портфелей
+
+## Решение SDE для моделей ценообразования
+
+Стохастические дифференциальные уравнения (SDE) описывают эволюцию финансовых переменных.
+
+### Математическая основа
+
+Геометрическое броуновское движение:
+$$dS_t = \mu S_t dt + \sigma S_t dW_t$$
+
+Решение:
+$$S_t = S_0 \exp\left(\left(\mu - \frac{\sigma^2}{2}\right)t + \sigma W_t\right)$$
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Модель Блэка-Шоулза
+- Оценка опционов
+- Стресс-тестирование сценариев
+
+## Практический пример 1: Симуляция броуновского движения
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+
+# Параметры симуляции
+np.random.seed(42)
+n_paths = 1000  # Количество траекторий
+n_steps = 1000  # Количество временных шагов
+T = 1.0         # Временной горизонт (1 год)
+dt = T / n_steps  # Шаг времени
+
+# Генерируем броуновское движение
+def simulate_brownian_motion(n_paths, n_steps, T):
+    """
+    Симуляция стандартного броуновского движения
+    
+    Параметры:
+    n_paths: количество траекторий
+    n_steps: количество временных шагов
+    T: временной горизонт
+    
+    Возвращает:
+    t: временные точки
+    W: матрица траекторий броуновского движения
+    """
+    dt = T / n_steps
+    t = np.linspace(0, T, n_steps + 1)
+    
+    # Генерируем приращения
+    dW = np.random.normal(0, np.sqrt(dt), (n_paths, n_steps))
+    
+    # Интегрируем для получения траекторий
+    W = np.zeros((n_paths, n_steps + 1))
+    W[:, 1:] = np.cumsum(dW, axis=1)
+    
+    return t, W
+
+# Симуляция
+t, W = simulate_brownian_motion(n_paths, n_steps, T)
+
+print("Симуляция броуновского движения:")
+print(f"Количество траекторий: {n_paths}")
+print(f"Количество шагов: {n_steps}")
+print(f"Временной горизонт: {T} лет")
+
+# Статистические свойства
+print(f"\nСтатистические свойства в момент времени T={T}:")
+print(f"Среднее значение: {np.mean(W[:, -1]):.6f}")
+print(f"Стандартное отклонение: {np.std(W[:, -1]):.6f}")
+print(f"Теоретическое стандартное отклонение: {np.sqrt(T):.6f}")
+
+# Визуализация траекторий
+plt.figure(figsize=(15, 12))
+
+plt.subplot(2, 3, 1)
+# Показываем первые 10 траекторий
+for i in range(min(10, n_paths)):
+    plt.plot(t, W[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('W(t)')
+plt.title('Траектории броуновского движения')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 2)
+# Распределение в момент времени T
+plt.hist(W[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True)
+# Теоретическое нормальное распределение
+x = np.linspace(-3, 3, 100)
+plt.plot(x, norm.pdf(x, 0, np.sqrt(T)), 'r-', linewidth=2, label=f'N(0, {T})')
+plt.xlabel('W(T)')
+plt.ylabel('Плотность вероятности')
+plt.title('Распределение в момент времени T')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 3)
+# Квантили против теоретических значений
+from scipy.stats import probplot
+probplot(W[:, -1], dist="norm", plot=plt)
+plt.title('Q-Q plot (нормальное распределение)')
+plt.grid(True, alpha=0.3)
+
+# Свойства приращений
+increments = np.diff(W[0, :])  # Приращения для первой траектории
+plt.subplot(2, 3, 4)
+plt.hist(increments, bins=50, alpha=0.7, edgecolor='black', density=True)
+plt.plot(x, norm.pdf(x, 0, np.sqrt(dt)), 'r-', linewidth=2, label=f'N(0, {dt:.6f})')
+plt.xlabel('Приращения')
+plt.ylabel('Плотность вероятности')
+plt.title('Распределение приращений')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Автокорреляция приращений
+plt.subplot(2, 3, 5)
+autocorr = np.correlate(increments, increments, mode='full')
+autocorr = autocorr[autocorr.size // 2:]
+plt.plot(autocorr[:50])
+plt.xlabel('Лаг')
+plt.ylabel('Автокорреляция')
+plt.title('Автокорреляция приращений')
+plt.grid(True, alpha=0.3)
+
+# Максимальные значения траекторий
+max_values = np.max(W, axis=1)
+plt.subplot(2, 3, 6)
+plt.hist(max_values, bins=30, alpha=0.7, edgecolor='black')
+plt.xlabel('Максимальное значение')
+plt.ylabel('Частота')
+plt.title('Распределение максимумов траекторий')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Анализ свойств броуновского движения
+print(f"\nАнализ свойств броуновского движения:")
+print(f"Среднее приращение: {np.mean(increments):.6f}")
+print(f"Стандартное отклонение приращений: {np.std(increments):.6f}")
+print(f"Теоретическое стандартное отклонение: {np.sqrt(dt):.6f}")
+
+# Проверка независимости приращений
+# Корреляция между последовательными приращениями
+corr_consecutive = np.corrcoef(increments[:-1], increments[1:])[0, 1]
+print(f"Корреляция между последовательными приращениями: {corr_consecutive:.6f}")
+
+# Симуляция геометрического броуновского движения
+def simulate_geometric_brownian_motion(S0, mu, sigma, n_paths, n_steps, T):
+    """
+    Симуляция геометрического броуновского движения
+    
+    Параметры:
+    S0: начальная цена
+    mu: дрейф
+    sigma: волатильность
+    n_paths: количество траекторий
+    n_steps: количество временных шагов
+    T: временной горизонт
+    """
+    dt = T / n_steps
+    t = np.linspace(0, T, n_steps + 1)
+    
+    # Генерируем броуновское движение
+    dW = np.random.normal(0, np.sqrt(dt), (n_paths, n_steps))
+    W = np.zeros((n_paths, n_steps + 1))
+    W[:, 1:] = np.cumsum(dW, axis=1)
+    
+    # Решение SDE
+    S = S0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * W)
+    
+    return t, S
+
+# Параметры для моделирования цены актива
+S0 = 100    # Начальная цена
+mu = 0.1    # Ожидаемая доходность (10% годовых)
+sigma = 0.2 # Волатильность (20% годовых)
+
+# Симуляция
+t_gbm, S_gbm = simulate_geometric_brownian_motion(S0, mu, sigma, n_paths, n_steps, T)
+
+print(f"\nСимуляция геометрического броуновского движения:")
+print(f"Начальная цена: {S0}")
+print(f"Дрейф: {mu}")
+print(f"Волатильность: {sigma}")
+
+# Статистика цен
+print(f"\nСтатистика цен в момент времени T={T}:")
+print(f"Средняя цена: {np.mean(S_gbm[:, -1]):.2f}")
+print(f"Медианная цена: {np.median(S_gbm[:, -1]):.2f}")
+print(f"Стандартное отклонение цен: {np.std(S_gbm[:, -1]):.2f}")
+
+# Теоретические значения
+expected_price = S0 * np.exp(mu * T)
+print(f"Теоретическая ожидаемая цена: {expected_price:.2f}")
+
+# Визуализация GBM
+plt.figure(figsize=(15, 10))
+
+plt.subplot(2, 3, 1)
+# Показываем первые 10 траекторий цен
+for i in range(min(10, n_paths)):
+    plt.plot(t_gbm, S_gbm[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена')
+plt.title('Траектории цен (GBM)')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 2)
+# Распределение цен в момент времени T
+plt.hist(S_gbm[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True)
+plt.xlabel('Цена')
+plt.ylabel('Плотность вероятности')
+plt.title('Распределение цен в момент времени T')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 3)
+# Логарифм цен
+log_prices = np.log(S_gbm[:, -1])
+plt.hist(log_prices, bins=50, alpha=0.7, edgecolor='black', density=True)
+# Теоретическое нормальное распределение
+log_mean = np.log(S0) + (mu - 0.5 * sigma**2) * T
+log_std = sigma * np.sqrt(T)
+x_log = np.linspace(log_mean - 3*log_std, log_mean + 3*log_std, 100)
+plt.plot(x_log, norm.pdf(x_log, log_mean, log_std), 'r-', linewidth=2, 
+         label=f'N({log_mean:.2f}, {log_std:.2f}²)')
+plt.xlabel('Логарифм цены')
+plt.ylabel('Плотность вероятности')
+plt.title('Распределение логарифмов цен')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 4)
+# Доходности
+returns = np.diff(np.log(S_gbm[0, :]))  # Логарифмические доходности для первой траектории
+plt.hist(returns, bins=50, alpha=0.7, edgecolor='black', density=True)
+# Теоретическое нормальное распределение
+return_mean = (mu - 0.5 * sigma**2) * dt
+return_std = sigma * np.sqrt(dt)
+x_returns = np.linspace(return_mean - 3*return_std, return_mean + 3*return_std, 100)
+plt.plot(x_returns, norm.pdf(x_returns, return_mean, return_std), 'r-', linewidth=2,
+         label=f'N({return_mean:.6f}, {return_std:.6f}²)')
+plt.xlabel('Логарифмические доходности')
+plt.ylabel('Плотность вероятности')
+plt.title('Распределение доходностей')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 5)
+# Волатильность по времени
+window_vol = 30  # Окно для расчета realized volatility
+realized_vol = []
+for i in range(n_paths):
+    path_returns = np.diff(np.log(S_gbm[i, :]))
+    vol_series = pd.Series(path_returns).rolling(window=window_vol).std() * np.sqrt(252)
+    realized_vol.append(vol_series.iloc[-1] if not np.isnan(vol_series.iloc[-1]) else 0)
+
+plt.hist(realized_vol, bins=30, alpha=0.7, edgecolor='black')
+plt.axvline(sigma, color='r', linestyle='--', linewidth=2, label=f'Истинная волатильность: {sigma}')
+plt.xlabel('Realized volatility')
+plt.ylabel('Частота')
+plt.title('Реализованная волатильность')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 6)
+# Максимальные просадки
+max_drawdowns = []
+for i in range(n_paths):
+    cummax = np.maximum.accumulate(S_gbm[i, :])
+    drawdown = (S_gbm[i, :] - cummax) / cummax
+    max_drawdowns.append(np.min(drawdown))
+
+plt.hist(max_drawdowns, bins=30, alpha=0.7, edgecolor='black')
+plt.xlabel('Максимальная просадка')
+plt.ylabel('Частота')
+plt.title('Распределение максимальных просадок')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Статистика доходностей
+print(f"\nСтатистика доходностей:")
+print(f"Средняя доходность: {np.mean(returns)*252:.4f} (годовая)")
+print(f"Стандартное отклонение доходностей: {np.std(returns)*np.sqrt(252):.4f} (годовая)")
+print(f"Истинная волатильность: {sigma:.4f}")
+```
+
+## Практический пример 2: Лемма Ито и дельта-хеджирование
+
+```python
+# Демонстрация леммы Ито через дельта-хеджирование
+class ItoLemmaDemo:
+    def __init__(self, S0, mu, sigma, K, T, r):
+        """
+        Инициализация демонстрации леммы Ито
+        
+        Параметры:
+        S0: начальная цена актива
+        mu: дрейф актива
+        sigma: волатильность актива
+        K: страйк опциона
+        T: время до экспирации
+        r: безрисковая ставка
+        """
+        self.S0 = S0
+        self.mu = mu
+        self.sigma = sigma
+        self.K = K
+        self.T = T
+        self.r = r
+    
+    def black_scholes_call(self, S, t):
+        """
+        Цена опциона колл по формуле Блэка-Шоулза
+        """
+        from scipy.stats import norm
+        
+        if t >= self.T:
+            return max(S - self.K, 0)
+        
+        tau = self.T - t
+        d1 = (np.log(S/self.K) + (self.r + 0.5*self.sigma**2)*tau) / (self.sigma*np.sqrt(tau))
+        d2 = d1 - self.sigma*np.sqrt(tau)
+        
+        call_price = S*norm.cdf(d1) - self.K*np.exp(-self.r*tau)*norm.cdf(d2)
+        return call_price
+    
+    def black_scholes_delta(self, S, t):
+        """
+        Дельта опциона колл по формуле Блэка-Шоулза
+        """
+        from scipy.stats import norm
+        
+        if t >= self.T:
+            return 1.0 if S > self.K else 0.0
+        
+        tau = self.T - t
+        d1 = (np.log(S/self.K) + (self.r + 0.5*self.sigma**2)*tau) / (self.sigma*np.sqrt(tau))
+        return norm.cdf(d1)
+    
+    def simulate_delta_hedging(self, n_steps=252, n_paths=1000):
+        """
+        Симуляция дельта-хеджирования
+        """
+        dt = self.T / n_steps
+        t = np.linspace(0, self.T, n_steps + 1)
+        
+        # Генерируем траектории цены актива
+        np.random.seed(42)
+        dW = np.random.normal(0, np.sqrt(dt), (n_paths, n_steps))
+        W = np.zeros((n_paths, n_steps + 1))
+        W[:, 1:] = np.cumsum(dW, axis=1)
+        
+        # Геометрическое броуновское движение для цены актива
+        S = self.S0 * np.exp((self.mu - 0.5 * self.sigma**2) * t + self.sigma * W)
+        
+        # Инициализация портфелей
+        portfolio_value = np.zeros((n_paths, n_steps + 1))
+        option_position = np.zeros((n_paths, n_steps + 1))
+        stock_position = np.zeros((n_paths, n_steps + 1))
+        cash_position = np.zeros((n_paths, n_steps + 1))
+        
+        # Начальные позиции
+        initial_option_calls = 1000  # Продаем 1000 опционов колл
+        initial_option_price = self.black_scholes_call(self.S0, 0)
+        portfolio_value[:, 0] = initial_option_calls * initial_option_price
+        option_position[:, 0] = -initial_option_calls  # Продажа опционов
+        initial_delta = self.black_scholes_delta(self.S0, 0)
+        stock_position[:, 0] = -initial_option_calls * initial_delta  # Хедж
+        cash_position[:, 0] = portfolio_value[:, 0] - stock_position[:, 0] * self.S0
+        
+        # Ребалансировка портфеля
+        for i in range(1, n_steps + 1):
+            current_time = t[i]
+            current_S = S[:, i]
+            
+            # Цена и дельта опциона в текущий момент
+            option_price = self.black_scholes_call(current_S, current_time)
+            option_delta = self.black_scholes_delta(current_S, current_time)
+            
+            # Обновляем стоимость портфеля
+            portfolio_value[:, i] = (option_position[:, i-1] * option_price + 
+                                   stock_position[:, i-1] * current_S + 
+                                   cash_position[:, i-1] * np.exp(self.r * dt))
+            
+            # Ребалансируем позиции (кроме последнего шага)
+            if i < n_steps:
+                option_position[:, i] = option_position[:, i-1]
+                stock_position[:, i] = option_position[:, i] * option_delta
+                cash_position[:, i] = (portfolio_value[:, i] - 
+                                     stock_position[:, i] * current_S)
+            else:
+                # В последний момент закрываем все позиции
+                option_position[:, i] = 0
+                stock_position[:, i] = 0
+                cash_position[:, i] = portfolio_value[:, i]
+        
+        return t, S, portfolio_value, option_position, stock_position, cash_position
+
+# Параметры для демонстрации
+demo = ItoLemmaDemo(
+    S0=100,      # Начальная цена актива
+    mu=0.1,      # Дрейф 10% годовых
+    sigma=0.2,   # Волатильность 20% годовых
+    K=100,       # Страйк опциона
+    T=1.0,       # Время до экспирации 1 год
+    r=0.05       # Безрисковая ставка 5% годовых
+)
+
+# Симуляция дельта-хеджирования
+n_paths = 1000
+t, S, portfolio_value, option_position, stock_position, cash_position = demo.simulate_delta_hedging(n_paths=n_paths)
+
+print("Демонстрация леммы Ито через дельта-хеджирование:")
+print(f"Продано опционов: {-option_position[0, 0]:.0f}")
+print(f"Начальная цена опциона: {demo.black_scholes_call(100, 0):.2f}")
+print(f"Начальная дельта: {demo.black_scholes_delta(100, 0):.4f}")
+
+# Анализ результатов
+final_pnl = portfolio_value[:, -1]
+mean_pnl = np.mean(final_pnl)
+std_pnl = np.std(final_pnl)
+
+print(f"\nРезультаты хеджирования ({n_paths} симуляций):")
+print(f"Средний P&L: {mean_pnl:.2f}")
+print(f"Стандартное отклонение P&L: {std_pnl:.2f}")
+print(f"Коэффициент Шарпа: {mean_pnl/std_pnl:.4f}" if std_pnl > 0 else "Коэффициент Шарпа: N/A")
+
+# Визуализация результатов
+plt.figure(figsize=(15, 12))
+
+plt.subplot(2, 3, 1)
+# Показываем несколько траекторий цены актива
+for i in range(min(10, n_paths)):
+    plt.plot(t, S[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена актива')
+plt.title('Траектории цены актива')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 2)
+# Распределение итогового P&L
+plt.hist(final_pnl, bins=50, alpha=0.7, edgecolor='black')
+plt.axvline(mean_pnl, color='r', linestyle='--', linewidth=2, label=f'Среднее: {mean_pnl:.2f}')
+plt.xlabel('Итоговый P&L')
+plt.ylabel('Частота')
+plt.title('Распределение итогового P&L')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 3)
+# Эволюция стоимости портфеля для одной траектории
+plt.plot(t, portfolio_value[0, :], linewidth=2, label='Стоимость портфеля')
+plt.plot(t, option_position[0, :] * demo.black_scholes_call(S[0, :], t), 
+         linewidth=1, label='Опционная позиция')
+plt.plot(t, stock_position[0, :] * S[0, :], linewidth=1, label='Позиция в активе')
+plt.plot(t, cash_position[0, :] * np.exp(demo.r * t), linewidth=1, label='Денежная позиция')
+plt.xlabel('Время')
+plt.ylabel('Стоимость')
+plt.title('Эволюция стоимости портфеля')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 4)
+# Динамика дельты опциона для одной траектории
+delta_path = [demo.black_scholes_delta(S[0, i], t[i]) for i in range(len(t))]
+plt.plot(t, delta_path, linewidth=2)
+plt.xlabel('Время')
+plt.ylabel('Дельта опциона')
+plt.title('Динамика дельты опциона')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 5)
+# Сравнение дисперсии P&L с теоретическим значением
+# Теоретическая дисперсия из леммы Ито
+theoretical_variance = []
+for i in range(len(t)):
+    current_S = np.mean(S[:, i])
+    current_delta = demo.black_scholes_delta(current_S, t[i])
+    var = (demo.sigma * current_S * current_delta)**2 * (t[i] if i == 0 else t[i] - t[i-1])
+    theoretical_variance.append(var)
+
+cumulative_theoretical_var = np.cumsum(theoretical_variance)
+actual_variance = np.var(portfolio_value, axis=0)
+
+plt.plot(t, cumulative_theoretical_var, 'r-', linewidth=2, label='Теоретическая дисперсия')
+plt.plot(t, actual_variance, 'b-', linewidth=2, label='Фактическая дисперсия')
+plt.xlabel('Время')
+plt.ylabel('Дисперсия')
+plt.title('Сравнение дисперсий (лемма Ито)')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.subplot(2, 3, 6)
+# Анализ эффективности хеджирования
+# Максимальное отклонение от дельта-нейтральности
+max_exposure = []
+for i in range(len(t)):
+    exposure = np.abs(stock_position[:, i] + option_position[:, i] * 
+                     demo.black_scholes_delta(np.mean(S[:, i]), t[i]))
+    max_exposure.append(np.mean(exposure))
+
+plt.plot(t[:-1], max_exposure[:-1], linewidth=2)  # Исключаем последнюю точку
+plt.xlabel('Время')
+plt.ylabel('Средняя экспозиция')
+plt.title('Эффективность дельта-хеджирования')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Статистика хеджирования
+print(f"\nСтатистика хеджирования:")
+print(f"Процент сценариев с положительным P&L: {np.sum(final_pnl > 0) / len(final_pnl) * 100:.1f}%")
+print(f"Максимальный P&L: {np.max(final_pnl):.2f}")
+print(f"Минимальный P&L: {np.min(final_pnl):.2f}")
+print(f"Value at Risk (5%): {np.percentile(final_pnl, 5):.2f}")
+print(f"Expected Shortfall (5%): {np.mean(final_pnl[final_pnl <= np.percentile(final_pnl, 5)]):.2f}")
+
+# Анализ влияния частоты ребалансировки
+rebalancing_frequencies = [10, 25, 50, 100, 252]
+rebalancing_results = []
+
+for freq in rebalancing_frequencies:
+    # Упрощенная симуляция с разной частотой ребалансировки
+    # В реальной реализации здесь будет более сложная логика
+    simulated_pnl_std = std_pnl * np.sqrt(252 / freq)  # Приближение
+    rebalancing_results.append(simulated_pnl_std)
+
+plt.figure(figsize=(10, 6))
+plt.plot(rebalancing_frequencies, rebalancing_results, 'o-', linewidth=2, markersize=8)
+plt.xlabel('Частота ребалансировки (периодов в год)')
+plt.ylabel('Стандартное отклонение P&L')
+plt.title('Влияние частоты ребалансировки на эффективность хеджирования')
+plt.grid(True, alpha=0.3)
+plt.show()
+
+print(f"\nВлияние частоты ребалансировки:")
+for freq, result in zip(rebalancing_frequencies, rebalancing_results):
+    print(f"Частота {freq}: Std(P&L) = {result:.2f}")
+```
+
+## Практический пример 3: Решение SDE для моделей ценообразования
+
+```python
+# Решение различных SDE для финансовых моделей
+class SDEModels:
+    def __init__(self, S0, mu, sigma, T, r=0.05):
+        """
+        Инициализация моделей SDE
+        
+        Параметры:
+        S0: начальная цена
+        mu: дрейф
+        sigma: волатильность
+        T: временной горизонт
+        r: безрисковая ставка
+        """
+        self.S0 = S0
+        self.mu = mu
+        self.sigma = sigma
+        self.T = T
+        self.r = r
+    
+    def geometric_brownian_motion(self, n_paths=1000, n_steps=252):
+        """
+        Геометрическое броуновское движение (Black-Scholes)
+        dS = μS dt + σS dW
+        """
+        dt = self.T / n_steps
+        t = np.linspace(0, self.T, n_steps + 1)
+        
+        dW = np.random.normal(0, np.sqrt(dt), (n_paths, n_steps))
+        W = np.zeros((n_paths, n_steps + 1))
+        W[:, 1:] = np.cumsum(dW, axis=1)
+        
+        S = self.S0 * np.exp((self.mu - 0.5 * self.sigma**2) * t + self.sigma * W)
+        return t, S
+    
+    def mean_reverting_process(self, theta, kappa, n_paths=1000, n_steps=252):
+        """
+        Процесс Орнштейна-Уленбека (mean-reverting)
+        dS = κ(θ - S) dt + σ dW
+        """
+        dt = self.T / n_steps
+        t = np.linspace(0, self.T, n_steps + 1)
+        
+        S = np.zeros((n_paths, n_steps + 1))
+        S[:, 0] = self.S0
+        
+        for i in range(1, n_steps + 1):
+            dW = np.random.normal(0, np.sqrt(dt), n_paths)
+            S[:, i] = (S[:, i-1] + kappa * (theta - S[:, i-1]) * dt + 
+                      self.sigma * dW)
+        
+        return t, S
+    
+    def heston_model(self, v0, kappa, theta, xi, rho, n_paths=1000, n_steps=252):
+        """
+        Модель Хестона (стохастическая волатильность)
+        dS = μS dt + √v S dW₁
+        dv = κ(θ - v) dt + ξ√v dW₂
+        """
+        dt = self.T / n_steps
+        t = np.linspace(0, self.T, n_steps + 1)
+        
+        # Коррелированные приращения
+        cov_matrix = np.array([[1.0, rho], [rho, 1.0]])
+        L = np.linalg.cholesky(cov_matrix)
+        
+        S = np.zeros((n_paths, n_steps + 1))
+        v = np.zeros((n_paths, n_steps + 1))
+        S[:, 0] = self.S0
+        v[:, 0] = v0
+        
+        for i in range(1, n_steps + 1):
+            # Генерируем коррелированные приращения
+            dW = np.random.normal(0, np.sqrt(dt), (n_paths, 2))
+            dW_corr = dW @ L.T
+            
+            dW1 = dW_corr[:, 0]
+            dW2 = dW_corr[:, 1]
+            
+            # Обновляем цену и волатильность
+            S[:, i] = np.maximum(S[:, i-1] + self.mu * S[:, i-1] * dt + 
+                               np.sqrt(np.maximum(v[:, i-1], 0)) * S[:, i-1] * dW1, 0)
+            
+            v[:, i] = np.maximum(v[:, i-1] + kappa * (theta - np.maximum(v[:, i-1], 0)) * dt + 
+                               xi * np.sqrt(np.maximum(v[:, i-1], 0)) * dW2, 0)
+        
+        return t, S, v
+    
+    def jump_diffusion(self, lambda_j, mu_j, sigma_j, n_paths=1000, n_steps=252):
+        """
+        Модель с прыжками (Merton)
+        dS = μS dt + σS dW + S(dJ - λμ_j dt)
+        """
+        dt = self.T / n_steps
+        t = np.linspace(0, self.T, n_steps + 1)
+        
+        S = np.zeros((n_paths, n_steps + 1))
+        S[:, 0] = self.S0
+        
+        for i in range(1, n_steps + 1):
+            # Нормальные приращения
+            dW = np.random.normal(0, np.sqrt(dt), n_paths)
+            
+            # Прыжки (пуассоновский процесс)
+            jumps = np.random.poisson(lambda_j * dt, n_paths)
+            jump_sizes = np.random.normal(mu_j, sigma_j, n_paths) * jumps
+            
+            # Обновляем цену
+            S[:, i] = (S[:, i-1] * np.exp((self.mu - 0.5 * self.sigma**2) * dt + 
+                                         self.sigma * dW + jump_sizes))
+        
+        return t, S
+
+# Создаем экземпляр моделей
+models = SDEModels(S0=100, mu=0.1, sigma=0.2, T=1.0, r=0.05)
+
+# Симуляция различных моделей
+np.random.seed(42)
+n_paths = 1000
+
+# 1. Геометрическое броуновское движение
+t_gbm, S_gbm = models.geometric_brownian_motion(n_paths=n_paths)
+
+# 2. Процесс Орнштейна-Уленбека
+t_ou, S_ou = models.mean_reverting_process(theta=100, kappa=2.0, n_paths=n_paths)
+
+# 3. Модель Хестона
+t_heston, S_heston, v_heston = models.heston_model(
+    v0=0.04, kappa=2.0, theta=0.04, xi=0.3, rho=-0.7, n_paths=500  # Меньше путей из-за сложности
+)
+
+# 4. Модель с прыжками
+t_jump, S_jump = models.jump_diffusion(
+    lambda_j=0.5, mu_j=0.0, sigma_j=0.1, n_paths=n_paths
+)
+
+print("Сравнение различных моделей SDE:")
+print(f"Количество сценариев: {n_paths}")
+
+# Статистика для каждой модели
+def calculate_statistics(S, model_name):
+    """Рассчитывает статистику для модели"""
+    final_prices = S[:, -1]
+    returns = np.diff(np.log(S[0, :]))  # Для первой траектории
+    
+    stats = {
+        'model': model_name,
+        'mean_price': np.mean(final_prices),
+        'std_price': np.std(final_prices),
+        'median_price': np.median(final_prices),
+        'max_price': np.max(final_prices),
+        'min_price': np.min(final_prices),
+        'mean_return': np.mean(returns) * 252 if len(returns) > 0 else 0,
+        'volatility': np.std(returns) * np.sqrt(252) if len(returns) > 0 else 0
+    }
+    return stats
+
+# Рассчитываем статистику
+stats_gbm = calculate_statistics(S_gbm, "Geometric Brownian Motion")
+stats_ou = calculate_statistics(S_ou, "Mean-Reverting (OU)")
+stats_jump = calculate_statistics(S_jump, "Jump Diffusion")
+
+print(f"\nСтатистика моделей:")
+print(f"GBM - Средняя цена: {stats_gbm['mean_price']:.2f}, Волатильность: {stats_gbm['volatility']:.4f}")
+print(f"OU - Средняя цена: {stats_ou['mean_price']:.2f}, Волатильность: {stats_ou['volatility']:.4f}")
+print(f"Jump - Средняя цена: {stats_jump['mean_price']:.2f}, Волатильность: {stats_jump['volatility']:.4f}")
+
+# Визуализация моделей
+plt.figure(figsize=(20, 15))
+
+# Траектории цен
+plt.subplot(3, 4, 1)
+for i in range(min(10, n_paths)):
+    plt.plot(t_gbm, S_gbm[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена')
+plt.title('GBM: Траектории цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 2)
+for i in range(min(10, n_paths)):
+    plt.plot(t_ou, S_ou[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена')
+plt.title('OU: Траектории цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 3)
+for i in range(min(10, 500)):  # Только 10 траекторий для Хестона
+    plt.plot(t_heston, S_heston[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена')
+plt.title('Heston: Траектории цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 4)
+for i in range(min(10, n_paths)):
+    plt.plot(t_jump, S_jump[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Цена')
+plt.title('Jump: Траектории цен')
+plt.grid(True, alpha=0.3)
+
+# Распределения цен
+plt.subplot(3, 4, 5)
+plt.hist(S_gbm[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True, label='GBM')
+plt.xlabel('Цена')
+plt.ylabel('Плотность')
+plt.title('GBM: Распределение цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 6)
+plt.hist(S_ou[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True, label='OU')
+plt.xlabel('Цена')
+plt.ylabel('Плотность')
+plt.title('OU: Распределение цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 7)
+plt.hist(S_heston[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True, label='Heston')
+plt.xlabel('Цена')
+plt.ylabel('Плотность')
+plt.title('Heston: Распределение цен')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(3, 4, 8)
+plt.hist(S_jump[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True, label='Jump')
+plt.xlabel('Цена')
+plt.ylabel('Плотность')
+plt.title('Jump: Распределение цен')
+plt.grid(True, alpha=0.3)
+
+# Волатильность во времени (для Хестона)
+plt.subplot(3, 4, 9)
+for i in range(min(10, 500)):
+    plt.plot(t_heston, v_heston[i, :], alpha=0.7, linewidth=1)
+plt.xlabel('Время')
+plt.ylabel('Волатильность')
+plt.title('Heston: Траектории волатильности')
+plt.grid(True, alpha=0.3)
+
+# Статистика волатильности для Хестона
+plt.subplot(3, 4, 10)
+plt.hist(v_heston[:, -1], bins=50, alpha=0.7, edgecolor='black', density=True)
+plt.xlabel('Волатильность')
+plt.ylabel('Плотность')
+plt.title('Heston: Распределение волатильности')
+plt.grid(True, alpha=0.3)
+
+# Сравнение моделей
+plt.subplot(3, 4, 11)
+models_data = [S_gbm[:, -1], S_ou[:, -1], S_jump[:, -1]]
+model_names = ['GBM', 'OU', 'Jump']
+plt.boxplot(models_data, labels=model_names)
+plt.ylabel('Цена')
+plt.title('Сравнение распределений цен')
+plt.grid(True, alpha=0.3)
+
+# Доходности
+plt.subplot(3, 4, 12)
+returns_gbm = np.diff(np.log(S_gbm[0, :]))
+returns_ou = np.diff(np.log(S_ou[0, :]))
+returns_jump = np.diff(np.log(S_jump[0, :]))
+
+plt.hist(returns_gbm, bins=50, alpha=0.5, label='GBM', density=True)
+plt.hist(returns_ou, bins=50, alpha=0.5, label='OU', density=True)
+plt.hist(returns_jump, bins=50, alpha=0.5, label='Jump', density=True)
+plt.xlabel('Логарифмические доходности')
+plt.ylabel('Плотность')
+plt.title('Сравнение распределений доходностей')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Анализ свойств моделей
+print(f"\nАнализ свойств моделей:")
+
+# 1. Mean reversion speed для OU процесса
+kappa = 2.0
+half_life = np.log(2) / kappa
+print(f"OU процесс - скорость возврата к среднему: {kappa:.2f}")
+print(f"OU процесс - период полураспада: {half_life:.2f} лет")
+
+# 2. Статистика прыжков
+lambda_j = 0.5  # Интенсивность прыжков
+print(f"Jump модель - среднее количество прыжков: {lambda_j * models.T:.2f}")
+
+# 3. Корреляция в модели Хестона
+rho = -0.7
+print(f"Heston модель - корреляция: {rho:.2f}")
+
+# Сравнение с Black-Scholes
+print(f"\nСравнение с моделью Black-Scholes:")
+bs_price = models.S0 * np.exp(models.mu * models.T)
+print(f"Black-Scholes цена: {bs_price:.2f}")
+print(f"GBM средняя цена: {stats_gbm['mean_price']:.2f}")
+print(f"Разница: {abs(bs_price - stats_gbm['mean_price']):.2f}")
+
+# Анализ тяжелых хвостов
+def calculate_tail_risk(returns, percentile=1):
+    """Рассчитывает риск тяжелых хвостов"""
+    var = np.percentile(returns, percentile)
+    es = np.mean(returns[returns <= var])
+    return var, es
+
+var_gbm, es_gbm = calculate_tail_risk(returns_gbm)
+var_jump, es_jump = calculate_tail_risk(returns_jump)
+
+print(f"\nАнализ риска тяжелых хвостов:")
+print(f"GBM - VaR(1%): {var_gbm:.4f}, ES(1%): {es_gbm:.4f}")
+print(f"Jump - VaR(1%): {var_jump:.4f}, ES(1%): {es_jump:.4f}")
+
+# Визуализация тяжелых хвостов
+plt.figure(figsize=(15, 5))
+
+plt.subplot(1, 3, 1)
+plt.hist(returns_gbm, bins=100, alpha=0.7, edgecolor='black', density=True, label='GBM')
+plt.xlabel('Доходности')
+plt.ylabel('Плотность')
+plt.title('GBM - хвосты распределения')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(1, 3, 2)
+plt.hist(returns_jump, bins=100, alpha=0.7, edgecolor='black', density=True, label='Jump')
+plt.xlabel('Доходности')
+plt.ylabel('Плотность')
+plt.title('Jump - хвосты распределения')
+plt.grid(True, alpha=0.3)
+
+plt.subplot(1, 3, 3)
+# Q-Q plot для сравнения нормальности
+from scipy.stats import probplot
+probplot(returns_gbm, dist="norm", plot=plt)
+plt.title('GBM Q-Q plot (нормальное распределение)')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Смоделируйте различные типы броуновского движения с разными параметрами дрейфа и волатильности. Проанализируйте, как эти параметры влияют на распределение цен в будущем.
+
+2. **Продвинутое упражнение**: Реализуйте дельта-хеджирование для опционов пут и сравните его эффективность с хеджированием опционов колл. Исследуйте влияние частоты ребалансировки на результаты.
+
+3. **Аналитическое упражнение**: Сравните различные модели SDE (GBM, OU, Heston, Jump) по их способности воспроизводить реальные рыночные явления, такие как волатильность кластеризуется, тяжелые хвосты и mean reversion.

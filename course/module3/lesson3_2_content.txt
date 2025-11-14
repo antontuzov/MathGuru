@@ -1,0 +1,388 @@
+# Lesson 3.2: Стат-арбитраж и парный трейдинг
+
+## Поиск коинтегрированных пар
+
+Коинтеграция - статистическое свойство временных рядов, указывающее на долгосрочное равновесие.
+
+### Математическая основа
+
+Два временных ряда Xₜ и Yₜ коинтегрированы, если:
+1. Оба ряда I(1) (интегрированы порядка 1)
+2. Существует линейная комбинация Zₜ = Yₜ - βXₜ, которая стационарна (I(0))
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Парный трейдинг на связанных активах
+- Стат-арбитражные стратегии
+- Рынок эффективно устраняет дисбалансы
+
+## Построение Z-score и торговых сигналов
+
+Z-score измеряет отклонение от среднего в единицах стандартного отклонения.
+
+### Математическая основа
+
+14788Z = rac{X - \mu}{\sigma}14788
+
+Где:
+- X - текущее значение
+- μ - среднее значение
+- σ - стандартное отклонение
+
+Торговые сигналы:
+- Z > верхний порог → продажа дорогостоящего актива, покупка дешевого
+- Z < нижний порог → покупка дорогостоящего актива, продажа дешевого
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Механизм mean-reversion стратегий
+- Контроль риска через хеджирование
+- Систематическая торговля
+
+## Бэктестинг стратегии
+
+Бэктестинг - проверка стратегии на исторических данных.
+
+## Практический пример 1: Поиск коинтегрированных пар
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from statsmodels.tsa.stattools import coint, adfuller
+from statsmodels.regression.linear_model import OLS
+
+# Генерируем данные для двух коинтегрированных активов
+np.random.seed(42)
+n = 1000
+
+# Общий фактор (например, секторальная динамика)
+common_factor = np.cumsum(np.random.normal(0, 0.01, n))
+
+# Два актива, связанных через общий фактор
+# Актив A
+asset_a = common_factor + np.random.normal(0, 0.005, n) + 50
+
+# Актив B (связан с A, но с другим коэффициентом)
+asset_b = 1.2 * common_factor + np.random.normal(0, 0.007, n) + 30
+
+# Создаем DataFrame
+data = pd.DataFrame({
+    'Asset_A': asset_a,
+    'Asset_B': asset_b
+})
+
+# Тест на коинтеграцию
+def test_cointegration(series1, series2):
+    """
+    Тест на коинтеграцию между двумя рядами
+    """
+    # Тест на коинтеграцию
+    coint_result = coint(series1, series2)
+    coint_t_stat = coint_result[0]
+    p_value = coint_result[1]
+    
+    # Тест на стационарность спреда
+    # Сначала оцениваем коэффициент бета
+    model = OLS(series2, sm.add_constant(series1)).fit()
+    beta = model.params[1]
+    
+    # Строим спред
+    spread = series2 - beta * series1
+    
+    # Тест ADF на стационарность спреда
+    adf_result = adfuller(spread)
+    adf_stat = adf_result[0]
+    adf_p_value = adf_result[1]
+    
+    return {
+        'coint_t_stat': coint_t_stat,
+        'coint_p_value': p_value,
+        'beta': beta,
+        'spread': spread,
+        'adf_stat': adf_stat,
+        'adf_p_value': adf_p_value
+    }
+
+# Выполняем тест
+import statsmodels.api as sm
+results = test_cointegration(data['Asset_A'], data['Asset_B'])
+
+print('Результаты теста на коинтеграцию:')
+print(f'Коинтеграционная t-статистика: {results["coint_t_stat"]:.4f}')
+print(f'p-значение (коинтеграция): {results["coint_p_value"]:.4f}')
+print(f'Бета коэффициент: {results["beta"]:.4f}')
+print(f'ADF статистика спреда: {results["adf_stat"]:.4f}')
+print(f'p-значение (стационарность спреда): {results["adf_p_value"]:.4f}')
+
+# Интерпретация
+if results['coint_p_value'] < 0.05 and results['adf_p_value'] < 0.05:
+    print('
+Ряды коинтегрированы!')
+else:
+    print('
+Ряды не коинтегрированы.')
+
+# Визуализация
+plt.figure(figsize=(15, 10))
+
+# График цен активов
+plt.subplot(2, 2, 1)
+plt.plot(data['Asset_A'], label='Актив A')
+plt.plot(data['Asset_B'], label='Актив B')
+plt.title('Цены активов')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# График спреда
+plt.subplot(2, 2, 2)
+plt.plot(results['spread'])
+plt.title('Спрead между активами')
+plt.axhline(y=0, color='r', linestyle='--', alpha=0.7)
+plt.grid(True, alpha=0.3)
+
+# Соотношение цен
+plt.subplot(2, 2, 3)
+ratio = data['Asset_B'] / data['Asset_A']
+plt.plot(ratio)
+plt.title('Соотношение цен B/A')
+plt.grid(True, alpha=0.3)
+
+# Распределение спреда
+plt.subplot(2, 2, 4)
+plt.hist(results['spread'], bins=50, alpha=0.7, edgecolor='black')
+plt.title('Распределение спреда')
+plt.xlabel('Спрead')
+plt.ylabel('Частота')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Практический пример 2: Построение Z-score и торговых сигналов
+
+```python
+# Расчет Z-score и торговых сигналов
+def calculate_zscore_signals(spread, window=30):
+    """
+    Рассчитывает Z-score и торговые сигналы
+    
+    Параметры:
+    spread : array - спред между активами
+    window : int - окно для расчета скользящих средних
+    """
+    # Скользящие средние и стандартное отклонение
+    rolling_mean = pd.Series(spread).rolling(window=window).mean()
+    rolling_std = pd.Series(spread).rolling(window=window).std()
+    
+    # Z-score
+    z_score = (spread - rolling_mean) / rolling_std
+    
+    # Торговые сигналы
+    # Верхний порог: 2, нижний порог: -2
+    upper_threshold = 2.0
+    lower_threshold = -2.0
+    
+    signals = pd.Series(0, index=range(len(spread)))  # 0 - держать, 1 - длинная позиция, -1 - короткая позиция
+    signals[z_score > upper_threshold] = -1  # Продаем дорогостоящий актив, покупаем дешевый
+    signals[z_score < lower_threshold] = 1   # Покупаем дорогостоящий актив, продаем дешевый
+    
+    return z_score, signals, upper_threshold, lower_threshold
+
+# Рассчитываем Z-score и сигналы
+z_score, signals, upper_threshold, lower_threshold = calculate_zscore_signals(results['spread'])
+
+# Визуализация Z-score и сигналов
+plt.figure(figsize=(15, 10))
+
+# Z-score
+plt.subplot(2, 1, 1)
+plt.plot(z_score, label='Z-score')
+plt.axhline(y=upper_threshold, color='r', linestyle='--', alpha=0.7, label='Верхний порог')
+plt.axhline(y=lower_threshold, color='g', linestyle='--', alpha=0.7, label='Нижний порог')
+plt.axhline(y=0, color='k', linestyle='-', alpha=0.5)
+plt.title('Z-score для спреда')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Торговые сигналы
+plt.subplot(2, 1, 2)
+plt.plot(signals, 'o-', markersize=3)
+plt.axhline(y=0, color='k', linestyle='-', alpha=0.5)
+plt.title('Торговые сигналы')
+plt.yticks([-1, 0, 1], ['Короткая позиция', 'Держать', 'Длинная позиция'])
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Статистика сигналов
+long_signals = np.sum(signals == 1)
+short_signals = np.sum(signals == -1)
+total_signals = long_signals + short_signals
+
+print(f'
+Статистика торговых сигналов:')
+print(f'Длинные сигналы: {long_signals}')
+print(f'Короткие сигналы: {short_signals}')
+print(f'Всего сигналов: {total_signals}')
+```
+
+## Практический пример 3: Бэктестинг стратегии парного трейдинга
+
+```python
+# Бэктестинг стратегии парного трейдинга
+def backtest_pairs_trading(asset_a_prices, asset_b_prices, signals, beta):
+    """
+    Бэктестинг стратегии парного трейдинга
+    
+    Параметры:
+    asset_a_prices : array - цены актива A
+    asset_b_prices : array - цены актива B
+    signals : array - торговые сигналы
+    beta : float - коэффициент хеджирования
+    """
+    # Инициализация
+    portfolio_value = [100000]  # Начальный капитал
+    position_a = 0  # Позиция в активе A
+    position_b = 0  # Позиция в активе B
+    cash = 100000   # Денежные средства
+    
+    portfolio_history = []
+    positions_history = []
+    
+    # Торговля
+    for i in range(1, len(signals)):  # Начинаем с 1, так как нужны предыдущие значения
+        prev_signal = signals[i-1] if i > 0 else 0
+        current_signal = signals[i]
+        
+        # Если сигнал изменился, корректируем позиции
+        if current_signal != prev_signal:
+            # Закрываем предыдущие позиции
+            if prev_signal != 0:
+                cash += position_a * asset_a_prices[i-1] + position_b * asset_b_prices[i-1]
+                position_a = 0
+                position_b = 0
+            
+            # Открываем новые позиции в соответствии с сигналом
+            if current_signal == 1:  # Длинная позиция (покупаем спред)
+                # Покупаем актив B, продаем актив A (в соотношении beta)
+                position_value = cash / 2
+                position_b = position_value / asset_b_prices[i]
+                position_a = -position_b * beta  # Отрицательное значение = продажа
+                cash -= position_b * asset_b_prices[i] + position_a * asset_a_prices[i]
+            elif current_signal == -1:  # Короткая позиция (продаем спред)
+                # Продаем актив B, покупаем актив A
+                position_value = cash / 2
+                position_b = -position_value / asset_b_prices[i]  # Отрицательное значение = продажа
+                position_a = -position_b * beta
+                cash -= position_b * asset_b_prices[i] + position_a * asset_a_prices[i]
+        
+        # Рассчитываем стоимость портфеля
+        current_value = cash + position_a * asset_a_prices[i] + position_b * asset_b_prices[i]
+        portfolio_value.append(current_value)
+        portfolio_history.append(current_value)
+        positions_history.append((position_a, position_b, cash))
+    
+    return portfolio_history, positions_history
+
+# Выполняем бэктестинг
+portfolio_history, positions_history = backtest_pairs_trading(
+    data['Asset_A'].values, 
+    data['Asset_B'].values, 
+    signals.values, 
+    results['beta']
+)
+
+# Рассчитываем метрики производительности
+def calculate_performance_metrics(portfolio_history):
+    """
+    Рассчитывает метрики производительности
+    """
+    returns = np.diff(portfolio_history) / portfolio_history[:-1]
+    
+    total_return = (portfolio_history[-1] / portfolio_history[0]) - 1
+    annual_return = (1 + total_return) ** (252 / len(portfolio_history)) - 1
+    volatility = np.std(returns) * np.sqrt(252)
+    sharpe_ratio = annual_return / volatility if volatility > 0 else 0
+    
+    max_value = np.maximum.accumulate(portfolio_history)
+    drawdown = (portfolio_history - max_value) / max_value
+    max_drawdown = np.min(drawdown)
+    
+    return {
+        'total_return': total_return,
+        'annual_return': annual_return,
+        'volatility': volatility,
+        'sharpe_ratio': sharpe_ratio,
+        'max_drawdown': max_drawdown
+    }
+
+# Рассчитываем метрики
+metrics = calculate_performance_metrics(portfolio_history)
+
+print('Метрики производительности стратегии:')
+print(f'Общая доходность: {metrics["total_return"]:.2%}')
+print(f'Годовая доходность: {metrics["annual_return"]:.2%}')
+print(f'Годовая волатильность: {metrics["volatility"]:.2%}')
+print(f'Шарп-коэффициент: {metrics["sharpe_ratio"]:.2f}')
+print(f'Максимальная просадка: {metrics["max_drawdown"]:.2%}')
+
+# Визуализация результатов
+plt.figure(figsize=(15, 10))
+
+# Эквити кривая
+plt.subplot(2, 2, 1)
+plt.plot(portfolio_history)
+plt.title('Эквити кривая')
+plt.xlabel('Время')
+plt.ylabel('Стоимость портфеля')
+plt.grid(True, alpha=0.3)
+
+# Доходность по сравнению с покупкой и хранением
+buy_hold_a = (data['Asset_A'].values / data['Asset_A'].iloc[0]) * 50000
+buy_hold_b = (data['Asset_B'].values / data['Asset_B'].iloc[0]) * 50000
+buy_hold_portfolio = buy_hold_a + buy_hold_b
+
+plt.subplot(2, 2, 2)
+plt.plot(portfolio_history, label='Парный трейдинг')
+plt.plot(buy_hold_portfolio, label='Покупка и хранение')
+plt.title('Сравнение стратегий')
+plt.xlabel('Время')
+plt.ylabel('Стоимость портфеля')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Просадка
+plt.subplot(2, 2, 3)
+max_value = np.maximum.accumulate(portfolio_history)
+drawdown = (portfolio_history - max_value) / max_value
+plt.plot(drawdown)
+plt.title('Просадка')
+plt.xlabel('Время')
+plt.ylabel('Просадка')
+plt.grid(True, alpha=0.3)
+
+# Распределение доходностей
+plt.subplot(2, 2, 4)
+returns = np.diff(portfolio_history) / portfolio_history[:-1]
+plt.hist(returns, bins=50, alpha=0.7, edgecolor='black')
+plt.title('Распределение доходностей')
+plt.xlabel('Доходность')
+plt.ylabel('Частота')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Найдите реальную пару коинтегрированных акций на вашем национальном рынке. Реализуйте стратегию парного трейдинга и протестируйте ее на данных за последние 3 года.
+
+2. **Продвинутое упражнение**: Разработайте адаптивную стратегию с динамическими порогами Z-score, которые изменяются в зависимости от рыночной волатильности. Сравните результаты с фиксированными порогами.
+
+3. **Аналитическое упражнение**: Объясните, почему коинтеграция важнее простой корреляции для парного трейдинга. В каких случаях высокая корреляция может быть обманчивой?

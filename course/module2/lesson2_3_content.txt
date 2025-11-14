@@ -1,0 +1,290 @@
+# Lesson 2.3: Временные ряды
+
+## ARIMA, SARIMA модели
+
+ARIMA (AutoRegressive Integrated Moving Average) - класс моделей для анализа и прогнозирования временных рядов.
+
+### Математическая основа
+
+ARIMA(p,d,q) модель:
+14788\phi(B)(1-B)^d X_t = 	heta(B)arepsilon_t14788
+
+Где:
+- p - порядок авторегрессии (AR)
+- d - порядок интегрирования (I)
+- q - порядок скользящего среднего (MA)
+- B - оператор задержки:  = X_{t-1}$
+- φ(B) - полином авторегрессии
+- θ(B) - полином скользящего среднего
+
+SARIMA добавляет сезонные компоненты:
+ARIMA(p,d,q)(P,D,Q)s
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Прогнозирование цен активов
+- Моделирование процентных ставок
+- Анализ волатильности
+
+## Векторная авторегрессия (VAR)
+
+VAR модели описывают взаимосвязи между несколькими временными рядами.
+
+### Математическая основа
+
+VAR(p) модель:
+14788Y_t = A_1 Y_{t-1} + A_2 Y_{t-2} + \dots + A_p Y_{t-p} + arepsilon_t14788
+
+Где:
+- Yₜ - вектор переменных
+- Aᵢ - матрицы коэффициентов
+- εₜ - вектор ошибок
+
+### Финансовая интерпретация
+
+В контексте хедж-фондов:
+- Анализ взаимосвязей между активами
+- Моделирование макроэкономических факторов
+- Стресс-тестирование портфелей
+
+## Реализация: прогноз волатильности
+
+Прогнозирование волатильности критически важно для управления рисками.
+
+## Практический пример 1: ARIMA модель для прогнозирования цен
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from statsmodels.tsa.arima.model import ARIMA
+from statsmodels.tsa.stattools import adfuller
+from statsmodels.tsa.seasonal import seasonal_decompose
+
+# Генерируем синтетические данные о ценах актива
+np.random.seed(42)
+n = 500
+
+# Создаем временную цену актива с трендом и сезонностью
+time = np.arange(n)
+trend = 0.05 * time  # Линейный тренд
+seasonal = 10 * np.sin(2 * np.pi * time / 50)  # Сезонность (период 50)
+noise = np.random.normal(0, 2, n)  # Шум
+price = 100 + trend + seasonal + noise
+
+# Создаем DataFrame
+data = pd.DataFrame({
+    'date': pd.date_range('2020-01-01', periods=n, freq='D'),
+    'price': price
+})
+
+# Проверяем стационарность
+def check_stationarity(timeseries, title):
+    result = adfuller(timeseries)
+    print(f'Результаты ADF теста для {title}:')
+    print(f'ADF статистика: {result[0]:.6f}')
+    print(f'p-значение: {result[1]:.6f}')
+    if result[1] <= 0.05:
+        print('Ряд стационарен')
+    else:
+        print('Ряд нестационарен')
+    print('-' * 40)
+
+# Проверяем стационарность исходных цен
+check_stationarity(data['price'], 'исходных цен')
+
+# Дифференцируем ряд для достижения стационарности
+data['price_diff'] = data['price'].diff().dropna()
+check_stationarity(data['price_diff'].dropna(), 'дифференцированных цен')
+
+# Визуализация
+plt.figure(figsize=(12, 8))
+
+plt.subplot(2, 2, 1)
+plt.plot(data['date'], data['price'])
+plt.title('Исходные цены')
+plt.ylabel('Цена')
+
+plt.subplot(2, 2, 2)
+plt.plot(data['date'][1:], data['price_diff'])
+plt.title('Дифференцированные цены')
+plt.ylabel('Изменение цены')
+
+# Сезонное разложение
+decomposition = seasonal_decompose(data['price'], model='additive', period=50)
+plt.subplot(2, 2, 3)
+decomposition.plot()
+plt.tight_layout()
+plt.show()
+
+# Подгоняем ARIMA модель
+# Для примера используем ARIMA(1,1,1)
+model = ARIMA(data['price'], order=(1,1,1))
+fitted_model = model.fit()
+
+print('Результаты ARIMA(1,1,1) модели:')
+print(fitted_model.summary())
+
+# Прогноз на 20 периодов вперед
+forecast_steps = 20
+forecast = fitted_model.forecast(steps=forecast_steps)
+forecast_ci = fitted_model.get_forecast(steps=forecast_steps).conf_int()
+
+# Визуализация прогноза
+plt.figure(figsize=(12, 6))
+plt.plot(data['date'][-100:], data['price'][-100:], label='Исходные данные')
+forecast_dates = pd.date_range(data['date'].iloc[-1], periods=forecast_steps+1, freq='D')[1:]
+plt.plot(forecast_dates, forecast, 'r--', label='Прогноз')
+plt.fill_between(forecast_dates, 
+                 forecast_ci.iloc[:, 0], 
+                 forecast_ci.iloc[:, 1], 
+                 color='pink', alpha=0.3, label='95% доверительный интервал')
+plt.xlabel('Дата')
+plt.ylabel('Цена')
+plt.title('ARIMA прогноз цен')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
+```
+
+## Практический пример 2: VAR модель для взаимосвязанных активов
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from statsmodels.tsa.vector_ar.var_model import VAR
+
+# Генерируем данные для двух взаимосвязанных активов
+np.random.seed(42)
+n = 200
+
+# Актив A (например, акции технологической компании)
+asset_a = np.cumsum(np.random.normal(0.001, 0.02, n))
+
+# Актив B зависит от А с задержкой (например, поставщик технологии компании A)
+asset_b = 0.5 * np.roll(asset_a, 1) + np.random.normal(0, 0.015, n)
+asset_b[0] = asset_b[1]  # Исправляем первое значение
+
+# Создаем DataFrame
+var_data = pd.DataFrame({
+    'Asset_A': asset_a,
+    'Asset_B': asset_b
+})
+
+# Подгоняем VAR модель
+model = VAR(var_data)
+# Выбираем оптимальный лаг с помощью информационных критериев
+lag_order = model.select_order(maxlags=5)
+print('Информационные критерии для выбора лага:')
+print(lag_order.summary())
+
+# Подгоняем модель с выбранным лагом (например, 2)
+fitted_var = model.fit(2)
+
+print('
+Результаты VAR(2) модели:')
+print(fitted_var.summary())
+
+# Проверяем стационарность (все собственные значения должны быть < 1 по модулю)
+print('
+Проверка стационарности VAR модели:')
+eigenvalues = fitted_var.roots
+print(f'Собственные значения: {eigenvalues}')
+if all(np.abs(eigenvalues) < 1):
+    print('Модель стационарна')
+else:
+    print('Модель нестационарна')
+
+# Импульсные реакции
+irf = fitted_var.irf(10)
+irf.plot()
+plt.suptitle('Импульсные реакции')
+plt.show()
+
+# Декомпозиция дисперсии
+fevd = fitted_var.fevd(10)
+fevd.plot()
+plt.suptitle('Декомпозиция дисперсии ошибок прогноза')
+plt.show()
+
+# Прогноз на 5 периодов
+forecast_var = fitted_var.forecast(var_data.values[-2:], steps=5)
+print('
+Прогноз VAR модели на 5 периодов:')
+forecast_df = pd.DataFrame(forecast_var, columns=['Asset_A_Forecast', 'Asset_B_Forecast'])
+print(forecast_df)
+```
+
+## Практический пример 3: SARIMA для сезонных данных
+
+```python
+# Генерируем данные с сильной сезонностью (например, цены на природный газ)
+np.random.seed(42)
+n = 365 * 2  # 2 года ежедневных данных
+
+# Создаем временную шкалу
+dates = pd.date_range('2020-01-01', periods=n, freq='D')
+
+# Сезонная компонента (годовая сезонность)
+seasonal_component = 10 * np.sin(2 * np.pi * np.arange(n) / 365.25)
+
+# Тренд
+trend = 0.005 * np.arange(n)
+
+# Шум
+noise = np.random.normal(0, 1, n)
+
+# Цена на газ
+gas_price = 50 + trend + seasonal_component + noise
+
+# Создаем DataFrame
+gas_data = pd.DataFrame({
+    'date': dates,
+    'price': gas_price
+})
+
+# Подгоняем SARIMA модель
+# SARIMA(1,1,1)(1,1,1)[365] - с годовой сезонностью
+# Из-за вычислительной сложности используем упрощенную модель SARIMA(1,1,1)(1,0,0)[7] 
+# с недельной сезонностью для демонстрации
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+
+# Для демонстрации используем SARIMA(1,1,1)(1,0,0)[7] - недельная сезонность
+sarima_model = SARIMAX(gas_data['price'], 
+                       order=(1,1,1), 
+                       seasonal_order=(1,0,0,7))
+fitted_sarima = sarima_model.fit(disp=False)
+
+print('Результаты SARIMA(1,1,1)(1,0,0)[7] модели:')
+print(fitted_sarima.summary())
+
+# Прогноз на 30 дней
+forecast_sarima = fitted_sarima.forecast(steps=30)
+forecast_sarima_ci = fitted_sarima.get_forecast(steps=30).conf_int()
+
+# Визуализация
+plt.figure(figsize=(12, 6))
+plt.plot(gas_data['date'][-100:], gas_data['price'][-100:], label='Исходные данные')
+forecast_dates = pd.date_range(gas_data['date'].iloc[-1], periods=31, freq='D')[1:]
+plt.plot(forecast_dates, forecast_sarima, 'r--', label='SARIMA прогноз')
+plt.fill_between(forecast_dates,
+                 forecast_sarima_ci.iloc[:, 0],
+                 forecast_sarima_ci.iloc[:, 1],
+                 color='pink', alpha=0.3, label='95% доверительный интервал')
+plt.xlabel('Дата')
+plt.ylabel('Цена на газ')
+plt.title('SARIMA прогноз с сезонной компонентой')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
+```
+
+## Упражнения для самостоятельной работы
+
+1. **Базовое упражнение**: Используйте реальные данные по ценам на золото за последние 5 лет. Подберите оптимальные параметры ARIMA модели и постройте прогноз на следующий месяц. Оцените точность прогноза.
+
+2. **Продвинутое упражнение**: Постройте VAR модель для трех взаимосвязанных валютных пар (например, EUR/USD, GBP/USD, USD/JPY). Проанализируйте импульсные реакции и декомпозицию дисперсии.
+
+3. **Аналитическое упражнение**: Сравните прогнозную точность ARIMA и SARIMA моделей для данных с явной сезонностью. В каких случаях SARIMA дает значительное улучшение?
